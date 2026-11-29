@@ -1,0 +1,20 @@
+{
+  "name": "skillscalar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voice-first computer tutor prototype for elderly and cognitively-impaired users",
+  "type": "module",
+  "scripts": {
+    "dev:server": "node server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "@google/genai": "latest",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
