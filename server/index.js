@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, Modality } from '@google/genai';
+import { getApiKey, getConfig, getLiveModel, mintEphemeralToken } from './tokenService.js';
 
 // Load local .env in development if present; never fail when absent (e.g. Docker without .env).
 try {
@@ -15,15 +15,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
-const PROMPT_PATH = path.join(ROOT_DIR, 'prompts', 'system.md');
 
 const PORT = Number(process.env.PORT) || 3000;
-const DEFAULT_LIVE_MODEL = 'gemini-3.8-live';
-const GEMINI_LIVE_MODEL = process.env.GEMINI_LIVE_MODEL?.trim() || DEFAULT_LIVE_MODEL;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
-
-const TOKEN_TTL_MS = 30 * 60 * 1000;
-const NEW_SESSION_TTL_MS = 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
 
@@ -55,22 +48,12 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
 
 app.get('/api/config', (_req, res) => {
-  res.json({
-    serverKeyConfigured: Boolean(GEMINI_API_KEY),
-    model: GEMINI_LIVE_MODEL,
-  });
-});
-
-app.get('/prompts/system.md', (_req, res) => {
-  if (!fs.existsSync(PROMPT_PATH)) {
-    res.status(404).type('text/plain').send('System prompt not found.');
-    return;
-  }
-  res.type('text/markdown; charset=utf-8').sendFile(PROMPT_PATH);
+  res.set('Cache-Control', 'no-store');
+  res.json(getConfig());
 });
 
 app.post('/api/token', async (req, res) => {
-  if (!GEMINI_API_KEY) {
+  if (!getApiKey()) {
     res.status(400).json({ error: 'GEMINI_API_KEY not set' });
     return;
   }
@@ -82,46 +65,17 @@ app.post('/api/token', async (req, res) => {
   }
 
   try {
-    const client = new GoogleGenAI({
-      apiKey: GEMINI_API_KEY,
-      httpOptions: { apiVersion: 'v1beta' },
-    });
-
-    const now = Date.now();
-    const expireTime = new Date(now + TOKEN_TTL_MS).toISOString();
-    const newSessionExpireTime = new Date(now + NEW_SESSION_TTL_MS).toISOString();
-
-    const token = await client.authTokens.create({
-      config: {
-        uses: 1,
-        expireTime,
-        newSessionExpireTime,
-        liveConnectConstraints: {
-          model: GEMINI_LIVE_MODEL,
-          config: {
-            sessionResumption: {},
-            responseModalities: [Modality.AUDIO],
-          },
-        },
-        lockAdditionalFields: [],
-      },
-    });
-
-    if (!token?.name) {
-      throw new Error('Auth token response missing token name');
-    }
-
-    res.json({
-      name: token.name,
-      expireTime: token.expireTime || expireTime,
-      newSessionExpireTime: token.newSessionExpireTime || newSessionExpireTime,
-      model: GEMINI_LIVE_MODEL,
-    });
+    const token = await mintEphemeralToken();
+    res.set('Cache-Control', 'no-store');
+    res.json(token);
   } catch (err) {
     // Log only high-level reason; never log headers, env, or API keys.
     const message = err instanceof Error ? err.message : 'Unknown error';
+    const status = err?.statusCode === 400 ? 400 : 502;
     console.error('[api/token] Failed to mint ephemeral token:', message);
-    res.status(502).json({ error: 'Failed to create session token' });
+    res.status(status).json({
+      error: status === 400 ? message : 'Failed to create session token',
+    });
   }
 });
 
@@ -145,6 +99,6 @@ if (fs.existsSync(DIST_DIR)) {
 
 app.listen(PORT, () => {
   console.log(
-    `SkillScalar server listening on http://localhost:${PORT} (model: ${GEMINI_LIVE_MODEL}, serverKeyConfigured: ${Boolean(GEMINI_API_KEY)})`
+    `SkillScalar server listening on http://localhost:${PORT} (model: ${getLiveModel()}, serverKeyConfigured: ${Boolean(getApiKey())})`
   );
 });

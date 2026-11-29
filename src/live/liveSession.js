@@ -7,6 +7,7 @@ import {
   StartSensitivity,
 } from '@google/genai';
 import { TUTOR_TOOLS } from './tools.js';
+import systemPrompt from '../../prompts/system.md?raw';
 
 const KICKOFF_PROMPT =
   "[Session started. Greet the user warmly in one short sentence in English and Hindi, and ask what they'd like to learn to do today.]";
@@ -65,20 +66,12 @@ export class LiveTutorSession {
     this.latestResumptionHandle = null;
     this.consecutiveFailures = 0;
 
-    this.systemPrompt = await this._loadSystemPrompt();
+    this.systemPrompt = systemPrompt;
     await this._openConnection({ isResume: false });
 
     if (this.session && this.active) {
       this._sendKickoff();
     }
-  }
-
-  async _loadSystemPrompt() {
-    const res = await fetch('/prompts/system.md', { cache: 'no-store' });
-    if (!res.ok) {
-      throw new Error(`Failed to load system prompt (${res.status})`);
-    }
-    return res.text();
   }
 
   async _mintEphemeralToken() {
