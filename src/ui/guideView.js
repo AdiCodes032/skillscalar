@@ -21,7 +21,7 @@ const STATE_META = {
   },
 };
 
-export function createMicOrbElement(doc, initialState = 'idle') {
+export function createMicOrbElement(doc, initialState = 'idle', options = {}) {
   const btn = doc.createElement('button');
   btn.type = 'button';
   btn.className = 'mic-button';
@@ -35,16 +35,17 @@ export function createMicOrbElement(doc, initialState = 'idle') {
 
   btn.append(iconSlot, labelEl);
 
-  function setState(state) {
+  function setState(state, labelOverride) {
     const meta = STATE_META[state] || STATE_META.idle;
+    const label = labelOverride || meta.label;
     btn.dataset.state = state;
-    btn.setAttribute('aria-label', `Tutor status: ${meta.label}`);
+    btn.setAttribute('aria-label', `Tutor status: ${label}`);
     iconSlot.innerHTML = meta.icon;
-    labelEl.textContent = meta.label;
+    labelEl.textContent = label;
   }
 
-  setState(initialState);
-  return { element: btn, setState };
+  setState(initialState, options.label);
+  return { element: btn, setState, labelEl };
 }
 
 export function renderGuideView({

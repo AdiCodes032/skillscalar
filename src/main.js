@@ -106,20 +106,7 @@ function renderHome() {
   appEl.innerHTML = '';
 
   const shell = document.createElement('main');
-  shell.className = 'page-shell';
-
-  const header = document.createElement('header');
-  header.className = 'brand-header';
-  const titleWrap = document.createElement('div');
-  const h1 = document.createElement('h1');
-  h1.className = 'brand-title';
-  h1.textContent = 'SkillScalar';
-  const sub = document.createElement('p');
-  sub.className = 'brand-subtitle';
-  sub.textContent = 'Your patient voice tutor - one clear step at a time';
-  titleWrap.append(h1, sub);
-  header.appendChild(titleWrap);
-  shell.appendChild(header);
+  shell.className = 'page-shell page-shell--home';
 
   const envIssues = checkEnvironment();
   for (const issue of envIssues) {
@@ -138,39 +125,121 @@ function renderHome() {
     shell.appendChild(errBanner);
   }
 
-  const card = document.createElement('section');
-  card.className = 'card home-center';
+  const hero = document.createElement('section');
+  hero.className = 'home-hero';
+  hero.setAttribute('aria-label', 'SkillScalar home');
 
-  const micOrb = createMicOrbElement(document, 'idle');
-  card.appendChild(micOrb.element);
+  const brand = document.createElement('div');
+  brand.className = 'home-brand';
+  brand.innerHTML = `
+    <svg class="home-logo" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
+      <circle cx="24" cy="24" r="22" fill="#E6F4F1" stroke="#0F766E" stroke-width="2"/>
+      <path d="M24 12c-4.2 0-7.5 3.3-7.5 7.5v4.2c0 1.2.4 2.3 1.1 3.2l-1.8 4.7c-.3.8.5 1.6 1.3 1.2l4.2-2c.9.3 1.8.4 2.7.4 4.2 0 7.5-3.3 7.5-7.5v-4.2c0-4.2-3.3-7.5-7.5-7.5Z" fill="#0F766E"/>
+      <path d="M20.5 20.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" fill="#FFFDF9"/>
+      <path d="M20 24.5c1.1 1.2 2.5 1.8 4 1.8s2.9-.6 4-1.8" stroke="#FFFDF9" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>
+    <span class="home-wordmark">SkillScalar</span>
+  `;
 
-  const consent = document.createElement('div');
-  consent.className = 'consent-box';
-  consent.textContent =
-    'We only watch the window you share, only while a session is active, and nothing is stored.';
-  card.appendChild(consent);
+  const headline = document.createElement('h1');
+  headline.className = 'home-headline';
+  headline.textContent = 'Learn your computer, one step at a time.';
+
+  const subtitle = document.createElement('p');
+  subtitle.className = 'home-subtitle';
+  subtitle.textContent =
+    'Speak in your own language. Your patient tutor watches your screen and guides you — you stay in control.';
+
+  const langList = document.createElement('ul');
+  langList.className = 'lang-chips home-reveal';
+  langList.setAttribute('aria-label', 'Supported languages');
+  ['हिन्दी', 'বাংলা', 'मराठी', 'English'].forEach((lang) => {
+    const li = document.createElement('li');
+    li.className = 'lang-chip-static';
+    li.textContent = lang;
+    li.setAttribute('aria-hidden', 'true');
+    langList.appendChild(li);
+  });
+  const langSr = document.createElement('span');
+  langSr.className = 'sr-only';
+  langSr.textContent = 'Supported languages: Hindi, Bengali, Marathi, and English.';
+  langList.appendChild(langSr);
 
   const hasKey = runtime.serverKeyConfigured || runtime.manualApiKey.trim().length > 0;
   const canStart = envIssues.length === 0 && hasKey;
 
+  const micStage = document.createElement('div');
+  micStage.className = 'home-mic-stage';
+
+  const micWrap = document.createElement('div');
+  micWrap.className = 'mic-orb-wrap';
+  const initialMicLabel = canStart ? 'Ready when you are' : 'Add a key to begin';
+  const micOrb = createMicOrbElement(document, 'idle', { label: initialMicLabel });
+  micWrap.appendChild(micOrb.element);
+
+  const micStatus = document.createElement('p');
+  micStatus.className = 'mic-status';
+  micStatus.setAttribute('aria-live', 'polite');
+
+  const setStartState = (ready) => {
+    startBtn.disabled = !ready;
+    startBtn.className = 'btn btn-primary home-start-btn';
+    startBtn.innerHTML = '';
+    if (ready) {
+      startBtn.textContent = 'Start';
+      startBtn.setAttribute('aria-label', 'Start session');
+    } else {
+      const lock = document.createElement('span');
+      lock.className = 'start-lock';
+      lock.setAttribute('aria-hidden', 'true');
+      lock.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 1 1 8 0v3"/></svg>`;
+      const txt = document.createElement('span');
+      txt.textContent = 'Add a key first';
+      startBtn.append(lock, txt);
+      startBtn.setAttribute('aria-label', 'Start disabled. Add a key first.');
+    }
+    const label = ready ? 'Ready when you are' : 'Add a key to begin';
+    micStatus.textContent = label;
+    micStatus.dataset.ready = ready ? 'true' : 'false';
+    micOrb.setState('idle', label);
+  };
+
   const startBtn = document.createElement('button');
   startBtn.type = 'button';
-  startBtn.className = 'btn btn-primary';
-  startBtn.textContent = 'Start';
-  startBtn.disabled = !canStart;
   startBtn.addEventListener('click', () => {
     void startSession();
   });
 
-  if (!runtime.serverKeyConfigured) {
-    const keyPanel = document.createElement('div');
-    keyPanel.className = 'key-panel';
+  setStartState(canStart);
+  micStage.append(micWrap, micStatus);
 
-    const keyMsg = document.createElement('p');
-    keyMsg.className = 'key-panel-title';
-    keyMsg.textContent = hasKey
-      ? 'Ready to start with your pasted Gemini API key'
-      : 'Add a Gemini API key to start';
+  const actions = document.createElement('div');
+  actions.className = 'home-actions';
+  actions.appendChild(startBtn);
+
+  hero.append(brand, headline, subtitle, langList, micStage, actions);
+
+  if (runtime.serverKeyConfigured) {
+    const connected = document.createElement('div');
+    connected.className = 'connected-badge';
+    connected.setAttribute('role', 'status');
+    connected.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+      <span>Connected</span>
+    `;
+    actions.appendChild(connected);
+  } else {
+    const keyPanel = document.createElement('section');
+    keyPanel.className = 'card key-panel';
+    keyPanel.setAttribute('aria-labelledby', 'key-panel-title');
+
+    const keyTitle = document.createElement('h2');
+    keyTitle.id = 'key-panel-title';
+    keyTitle.className = 'key-panel-title';
+    keyTitle.textContent = 'Connect your Gemini key';
+
+    const keyRow = document.createElement('div');
+    keyRow.className = 'key-row';
 
     const keyInput = document.createElement('input');
     keyInput.type = 'password';
@@ -183,48 +252,122 @@ function renderHome() {
 
     const keyHint = document.createElement('p');
     keyHint.className = 'key-hint';
-    keyHint.textContent =
-      'Kept in memory for this tab only - never saved to disk or browser storage.';
+    keyHint.append('Kept in memory for this tab only. Get a key at ');
+    const keyLink = document.createElement('a');
+    keyLink.href = 'https://aistudio.google.com/u/0/api-keys';
+    keyLink.target = '_blank';
+    keyLink.rel = 'noopener noreferrer';
+    keyLink.textContent = 'Google AI Studio';
+    keyHint.append(keyLink, '.');
 
+    const details = document.createElement('details');
+    details.className = 'key-details';
+    const summary = document.createElement('summary');
+    summary.textContent = 'How do I get a key?';
     const stepsList = document.createElement('ol');
     stepsList.className = 'key-steps';
-
-    const step1 = document.createElement('li');
-    step1.append('Visit ');
-    const link = document.createElement('a');
-    link.href = 'https://aistudio.google.com/u/0/api-keys';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'aistudio.google.com/u/0/api-keys';
-    step1.append(link);
-
-    const step2 = document.createElement('li');
-    step2.textContent = 'Log in or create an account';
-
-    const step3 = document.createElement('li');
-    step3.textContent = 'Copy the default API key (or create a new one)';
-
-    const step4 = document.createElement('li');
-    step4.textContent = 'Paste it here';
-
-    stepsList.append(step1, step2, step3, step4);
+    [
+      ['Visit ', 'https://aistudio.google.com/u/0/api-keys', 'aistudio.google.com/u/0/api-keys'],
+      ['Log in or create an account', null, null],
+      ['Copy the default API key (or create a new one)', null, null],
+      ['Paste it here', null, null],
+    ].forEach(([text, href, linkText]) => {
+      const li = document.createElement('li');
+      if (href) {
+        li.append(text);
+        const a = document.createElement('a');
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = linkText;
+        li.appendChild(a);
+      } else {
+        li.textContent = text;
+      }
+      stepsList.appendChild(li);
+    });
+    details.append(summary, stepsList);
 
     keyInput.addEventListener('input', () => {
       runtime.manualApiKey = keyInput.value;
       const readyNow = runtime.manualApiKey.trim().length > 0;
-      startBtn.disabled = envIssues.length > 0 || !readyNow;
-      keyMsg.textContent = readyNow
-        ? 'Ready to start with your pasted Gemini API key'
-        : 'Add a Gemini API key to start';
+      setStartState(envIssues.length === 0 && readyNow);
     });
 
-    keyPanel.append(keyMsg, stepsList, keyInput, keyHint);
-    card.appendChild(keyPanel);
+    keyRow.appendChild(keyInput);
+    keyPanel.append(keyTitle, keyRow, keyHint, details);
+    hero.appendChild(keyPanel);
   }
 
-  card.appendChild(startBtn);
-  shell.appendChild(card);
+  const how = document.createElement('section');
+  how.className = 'home-how';
+  how.setAttribute('aria-labelledby', 'how-title');
+  const howTitle = document.createElement('h2');
+  howTitle.id = 'how-title';
+  howTitle.className = 'home-section-title';
+  howTitle.textContent = 'How it works';
+  const howGrid = document.createElement('div');
+  howGrid.className = 'how-grid';
+  const howItems = [
+    {
+      title: 'Tell me your goal',
+      text: 'Say what you want to do, in your own words.',
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4M8.5 21h7"/></svg>`,
+    },
+    {
+      title: 'Share one window',
+      text: 'Choose the window you want help with.',
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m9 10 2 2 4-4"/></svg>`,
+    },
+    {
+      title: 'Follow one step at a time',
+      text: 'I guide you patiently until it is done.',
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 22l2-5 2-2 1 3 3 4M10 15l-1-4 3-2 2 1 3 1"/><path d="M6 13l2-2"/></svg>`,
+    },
+  ];
+  howItems.forEach((item, i) => {
+    const card = document.createElement('div');
+    card.className = 'how-card home-reveal';
+    card.style.setProperty('--reveal-delay', `${Math.min(i, 2) * 80}ms`);
+    card.innerHTML = `
+      <div class="how-icon">${item.icon}</div>
+      <h3 class="how-card-title">${item.title}</h3>
+      <p class="how-card-text">${item.text}</p>
+    `;
+    howGrid.appendChild(card);
+  });
+  how.append(howTitle, howGrid);
+
+  const examples = document.createElement('section');
+  examples.className = 'home-examples';
+  examples.setAttribute('aria-labelledby', 'examples-title');
+  const exTitle = document.createElement('h2');
+  exTitle.id = 'examples-title';
+  exTitle.className = 'home-section-title';
+  exTitle.textContent = 'Try asking for help with';
+  const exList = document.createElement('ul');
+  exList.className = 'example-chips home-reveal';
+  ['Send an email', 'Send a photo on WhatsApp', 'Book a train ticket'].forEach((text) => {
+    const li = document.createElement('li');
+    li.className = 'example-chip';
+    li.textContent = text;
+    exList.appendChild(li);
+  });
+  examples.append(exTitle, exList);
+
+  const trust = document.createElement('footer');
+  trust.className = 'trust-footer home-reveal';
+  trust.innerHTML = `
+    <div class="trust-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4.5 5v6c0 5.25 3.2 8.74 7.5 11 4.3-2.26 7.5-5.75 7.5-11V5L12 2Z"/><path d="m9 12 2 2 4-4"/></svg>
+    </div>
+    <p class="trust-text"><strong>Your privacy matters.</strong> We only watch the window you share, only while a session is active. Nothing is stored.</p>
+  `;
+
+  hero.append(how, examples, trust);
+  shell.appendChild(hero);
   appEl.appendChild(shell);
+  initHomeReveal(hero);
 }
 
 function renderActiveHost() {
@@ -352,6 +495,79 @@ function renderRecap() {
   card.append(title, goalEl, btnRow);
   shell.appendChild(card);
   appEl.appendChild(shell);
+}
+
+function initHomeReveal(container) {
+  const elements = Array.from(container.querySelectorAll('.home-reveal'));
+  if (elements.length === 0) return;
+
+  const reveal = (el) => {
+    if (!el || el.classList.contains('is-revealed')) return;
+    el.classList.add('is-revealed');
+  };
+
+  const revealAll = () => elements.forEach(reveal);
+
+  // Safety net: never leave content hidden.
+  const safetyTimer = window.setTimeout(revealAll, 2000);
+
+  const reducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (reducedMotion || typeof IntersectionObserver !== 'function') {
+    window.clearTimeout(safetyTimer);
+    revealAll();
+    return;
+  }
+
+  let observer;
+  try {
+    document.documentElement.classList.add('js-reveal');
+
+    observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            reveal(entry.target);
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -5% 0px' }
+    );
+
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    for (const el of elements) {
+      const rect = el.getBoundingClientRect();
+      const inView = rect.bottom > 0 && rect.top < vh;
+      if (inView) {
+        reveal(el);
+      } else {
+        // If user tabs into a hidden element, reveal it.
+        el.addEventListener(
+          'focusin',
+          () => {
+            reveal(el);
+            observer?.unobserve(el);
+          },
+          { once: true }
+        );
+        observer.observe(el);
+      }
+    }
+
+    // If everything got revealed immediately, clean up.
+    if (elements.every((el) => el.classList.contains('is-revealed'))) {
+      observer.disconnect();
+      window.clearTimeout(safetyTimer);
+    }
+  } catch {
+    observer?.disconnect?.();
+    window.clearTimeout(safetyTimer);
+    document.documentElement.classList.remove('js-reveal');
+    revealAll();
+  }
 }
 
 function syncGuide() {
