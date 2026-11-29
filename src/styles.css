@@ -170,6 +170,21 @@ input {
   color: var(--text-muted);
 }
 
+.key-steps {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 16px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.key-steps a {
+  color: var(--listen-bg);
+  font-weight: 700;
+}
+
 .btn {
   appearance: none;
   border: 2px solid transparent;

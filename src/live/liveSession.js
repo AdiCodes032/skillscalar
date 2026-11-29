@@ -369,7 +369,7 @@ export class LiveTutorSession {
           this.reconnecting = false;
           return;
         } catch {
-          // Resume failed — discard handle and start a fresh session instead of retrying it.
+          // Resume failed - discard handle and start a fresh session instead of retrying it.
           this.latestResumptionHandle = null;
         }
       }

@@ -116,7 +116,7 @@ function renderHome() {
   h1.textContent = 'SkillScalar';
   const sub = document.createElement('p');
   sub.className = 'brand-subtitle';
-  sub.textContent = 'Your patient voice tutor — one clear step at a time';
+  sub.textContent = 'Your patient voice tutor - one clear step at a time';
   titleWrap.append(h1, sub);
   header.appendChild(titleWrap);
   shell.appendChild(header);
@@ -184,7 +184,30 @@ function renderHome() {
     const keyHint = document.createElement('p');
     keyHint.className = 'key-hint';
     keyHint.textContent =
-      'Kept in memory for this tab only — never saved to disk or browser storage.';
+      'Kept in memory for this tab only - never saved to disk or browser storage.';
+
+    const stepsList = document.createElement('ol');
+    stepsList.className = 'key-steps';
+
+    const step1 = document.createElement('li');
+    step1.append('Visit ');
+    const link = document.createElement('a');
+    link.href = 'https://aistudio.google.com/u/0/api-keys';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'aistudio.google.com/u/0/api-keys';
+    step1.append(link);
+
+    const step2 = document.createElement('li');
+    step2.textContent = 'Log in or create an account';
+
+    const step3 = document.createElement('li');
+    step3.textContent = 'Copy the default API key (or create a new one)';
+
+    const step4 = document.createElement('li');
+    step4.textContent = 'Paste it here';
+
+    stepsList.append(step1, step2, step3, step4);
 
     keyInput.addEventListener('input', () => {
       runtime.manualApiKey = keyInput.value;
@@ -195,7 +218,7 @@ function renderHome() {
         : 'Add a Gemini API key to start';
     });
 
-    keyPanel.append(keyMsg, keyInput, keyHint);
+    keyPanel.append(keyMsg, stepsList, keyInput, keyHint);
     card.appendChild(keyPanel);
   }
 
@@ -302,27 +325,6 @@ function renderRecap() {
   goalEl.style.fontSize = '21px';
   goalEl.textContent = runtime.recap?.goal || 'Task completed';
 
-  const stats = document.createElement('div');
-  stats.className = 'recap-stats';
-
-  const stepsBox = document.createElement('div');
-  stepsBox.className = 'recap-stat';
-  const stepsNum = document.createElement('strong');
-  stepsNum.textContent = String(runtime.recap?.total_steps ?? 0);
-  const stepsLabel = document.createElement('span');
-  stepsLabel.textContent = 'Steps completed';
-  stepsBox.append(stepsNum, stepsLabel);
-
-  const hintsBox = document.createElement('div');
-  hintsBox.className = 'recap-stat';
-  const hintsNum = document.createElement('strong');
-  hintsNum.textContent = String(runtime.recap?.hints_used ?? 0);
-  const hintsLabel = document.createElement('span');
-  hintsLabel.textContent = 'Hints used';
-  hintsBox.append(hintsNum, hintsLabel);
-
-  stats.append(stepsBox, hintsBox);
-
   const btnRow = document.createElement('div');
   btnRow.style.display = 'flex';
   btnRow.style.gap = '12px';
@@ -347,7 +349,7 @@ function renderRecap() {
   });
 
   btnRow.append(retryBtn, homeBtn);
-  card.append(title, goalEl, stats, btnRow);
+  card.append(title, goalEl, btnRow);
   shell.appendChild(card);
   appEl.appendChild(shell);
 }
