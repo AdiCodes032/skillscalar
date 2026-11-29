@@ -159,30 +159,26 @@ input {
 .home-brand {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  color: var(--primary);
+  justify-content: center;
+  color: var(--text);
   font-weight: 700;
-  font-size: 20px;
-  letter-spacing: -0.01em;
-}
-
-.home-logo {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
 }
 
 .home-wordmark {
   color: var(--text);
+  font-size: clamp(40px, 5vw, 56px);
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 
 .home-headline {
   margin: 0;
-  font-size: clamp(36px, 5vw, 48px);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-size: clamp(28px, 3.6vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
   font-weight: 700;
   text-wrap: balance;
+  color: var(--text-muted);
 }
 
 .home-subtitle {

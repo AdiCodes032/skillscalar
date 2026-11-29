@@ -131,15 +131,7 @@ function renderHome() {
 
   const brand = document.createElement('div');
   brand.className = 'home-brand';
-  brand.innerHTML = `
-    <svg class="home-logo" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
-      <circle cx="24" cy="24" r="22" fill="#E6F4F1" stroke="#0F766E" stroke-width="2"/>
-      <path d="M24 12c-4.2 0-7.5 3.3-7.5 7.5v4.2c0 1.2.4 2.3 1.1 3.2l-1.8 4.7c-.3.8.5 1.6 1.3 1.2l4.2-2c.9.3 1.8.4 2.7.4 4.2 0 7.5-3.3 7.5-7.5v-4.2c0-4.2-3.3-7.5-7.5-7.5Z" fill="#0F766E"/>
-      <path d="M20.5 20.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" fill="#FFFDF9"/>
-      <path d="M20 24.5c1.1 1.2 2.5 1.8 4 1.8s2.9-.6 4-1.8" stroke="#FFFDF9" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>
-    <span class="home-wordmark">SkillScalar</span>
-  `;
+  brand.innerHTML = `<span class="home-wordmark">SkillScalar</span>`;
 
   const headline = document.createElement('h1');
   headline.className = 'home-headline';
