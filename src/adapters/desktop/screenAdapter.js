@@ -22,6 +22,7 @@ export function createDesktopScreenSource() {
       }
       capture.onStreamEnded = onStreamEnded;
       await capture.requestShare();
+      await api?.openOverlayWindow?.();
     },
     start({ onFrame, onStreamEnded } = {}) {
       capture.onFrame = onFrame;
@@ -32,6 +33,7 @@ export function createDesktopScreenSource() {
     },
     stop() {
       capture.stop();
+      void api?.closeOverlayWindow?.();
     },
   };
 }

@@ -32,6 +32,10 @@ for (const envPath of [path.join(ROOT_DIR, '.env'), undefined]) {
 
 let mainWindow = null;
 let guideWindow = null;
+let overlayWindow = null;
+let overlayReady = false;
+let pendingOverlayBox = null;
+let capturedDisplayId = null;
 let closingGuideProgrammatically = false;
 let latestGuideState = null;
 
@@ -80,6 +84,7 @@ function createMainWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
     closeGuideWindow();
+    closeOverlayWindow();
   });
 }
 
@@ -161,6 +166,104 @@ function closeGuideWindow() {
   latestGuideState = null;
 }
 
+function getCapturedDisplay() {
+  const displays = screen.getAllDisplays();
+  if (capturedDisplayId) {
+    const match = displays.find((d) => String(d.id) === String(capturedDisplayId));
+    if (match) {
+      return match;
+    }
+  }
+  return screen.getPrimaryDisplay();
+}
+
+function openOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    return true;
+  }
+
+  const { x, y, width, height } = getCapturedDisplay().bounds;
+  overlayReady = false;
+  pendingOverlayBox = null;
+
+  overlayWindow = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    transparent: true,
+    backgroundColor: '#00000000',
+    frame: false,
+    alwaysOnTop: true,
+    focusable: false,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    hasShadow: false,
+    enableLargerThanScreen: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+
+  overlayWindow.setIgnoreMouseEvents(true);
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  overlayWindow.setContentProtection(true);
+
+  const entry = getRendererEntry();
+  if (entry.type === 'url') {
+    const url = new URL(entry.value);
+    url.searchParams.set('overlay', '1');
+    void overlayWindow.loadURL(url.toString());
+  } else {
+    void overlayWindow.loadFile(entry.value, { query: { overlay: '1' } });
+  }
+
+  overlayWindow.once('ready-to-show', () => {
+    if (overlayWindow && !overlayWindow.isDestroyed()) {
+      overlayWindow.showInactive();
+    }
+  });
+
+  overlayWindow.on('closed', () => {
+    overlayWindow = null;
+    overlayReady = false;
+    pendingOverlayBox = null;
+  });
+
+  return true;
+}
+
+function closeOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.destroy();
+  }
+  overlayWindow = null;
+  overlayReady = false;
+  pendingOverlayBox = null;
+}
+
+function flashOverlay(box) {
+  if (!overlayWindow || overlayWindow.isDestroyed()) {
+    return;
+  }
+  if (!Array.isArray(box) || box.length !== 4) {
+    return;
+  }
+  if (!overlayReady) {
+    pendingOverlayBox = box;
+    return;
+  }
+  overlayWindow.webContents.send('skillscalar:overlay-flash', box);
+}
+
 function setupMediaAndDisplayHandlers() {
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     if (permission === 'media' || permission === 'display-capture') {
@@ -189,6 +292,7 @@ function setupMediaAndDisplayHandlers() {
       const primaryId = String(screen.getPrimaryDisplay().id);
       const primarySource =
         sources.find((src) => src.display_id === primaryId) || sources[0];
+      capturedDisplayId = primarySource.display_id || primaryId;
 
       callback({ video: primarySource });
     } catch (err) {
@@ -249,6 +353,30 @@ function registerIpcHandlers() {
   ipcMain.on('skillscalar:guide-action', (_event, action) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('skillscalar:guide-action', action);
+    }
+  });
+
+  ipcMain.handle('skillscalar:open-overlay', () => {
+    return openOverlayWindow();
+  });
+
+  ipcMain.handle('skillscalar:close-overlay', () => {
+    closeOverlayWindow();
+    return true;
+  });
+
+  ipcMain.on('skillscalar:flash-overlay', (_event, box) => {
+    flashOverlay(box);
+  });
+
+  ipcMain.on('skillscalar:overlay-ready', (event) => {
+    if (overlayWindow && !overlayWindow.isDestroyed() && event.sender === overlayWindow.webContents) {
+      overlayReady = true;
+      if (pendingOverlayBox) {
+        const box = pendingOverlayBox;
+        pendingOverlayBox = null;
+        overlayWindow.webContents.send('skillscalar:overlay-flash', box);
+      }
     }
   });
 }

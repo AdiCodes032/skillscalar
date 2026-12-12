@@ -31,4 +31,14 @@ contextBridge.exposeInMainWorld('skillscalarDesktop', {
     ipcRenderer.on('skillscalar:guide-closed', listener);
     return () => ipcRenderer.removeListener('skillscalar:guide-closed', listener);
   },
+
+  openOverlayWindow: () => ipcRenderer.invoke('skillscalar:open-overlay'),
+  closeOverlayWindow: () => ipcRenderer.invoke('skillscalar:close-overlay'),
+  flashOverlay: (box) => ipcRenderer.send('skillscalar:flash-overlay', box),
+  notifyOverlayReady: () => ipcRenderer.send('skillscalar:overlay-ready'),
+  onOverlayFlash: (callback) => {
+    const listener = (_event, box) => callback(box);
+    ipcRenderer.on('skillscalar:overlay-flash', listener);
+    return () => ipcRenderer.removeListener('skillscalar:overlay-flash', listener);
+  },
 });

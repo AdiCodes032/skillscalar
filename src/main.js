@@ -5,10 +5,12 @@ import { renderGuideView } from './ui/guideView.js';
 import { renderHomeView } from './ui/homeView.js';
 import { renderActiveHostView } from './ui/activeHostView.js';
 import { renderRecapView } from './ui/recapView.js';
+import { createOverlayRenderer } from './ui/overlayView.js';
 
 import { createWebAudioAdapters } from './adapters/web/audioAdapter.js';
 import { createWebScreenSource } from './adapters/web/screenAdapter.js';
 import { createWebGuideUI } from './adapters/web/guideAdapter.js';
+import { createWebOverlay } from './adapters/web/overlayAdapter.js';
 import { createWebTokenClient } from './adapters/web/tokenClient.js';
 import { createWebStorage } from './adapters/web/storageAdapter.js';
 import { checkWebEnvironment, mapWebMediaError } from './adapters/web/envCheck.js';
@@ -16,16 +18,26 @@ import { checkWebEnvironment, mapWebMediaError } from './adapters/web/envCheck.j
 import { createDesktopAudioAdapters } from './adapters/desktop/audioAdapter.js';
 import { createDesktopScreenSource } from './adapters/desktop/screenAdapter.js';
 import { createDesktopGuideUI } from './adapters/desktop/guideAdapter.js';
+import { createDesktopOverlay } from './adapters/desktop/overlayAdapter.js';
 import { createDesktopTokenClient } from './adapters/desktop/tokenClient.js';
 import { createDesktopStorage } from './adapters/desktop/storageAdapter.js';
 import { checkDesktopEnvironment, mapDesktopMediaError } from './adapters/desktop/envCheck.js';
 
 const appEl = document.getElementById('app');
 const isDesktop = Boolean(window.skillscalarDesktop?.isElectron);
-const isGuideWindow =
-  isDesktop && new URLSearchParams(window.location.search).get('guide') === '1';
+const searchParams = new URLSearchParams(window.location.search);
+const isGuideWindow = isDesktop && searchParams.get('guide') === '1';
+const isOverlayWindow = isDesktop && searchParams.get('overlay') === '1';
 
-if (isGuideWindow) {
+if (isOverlayWindow) {
+  document.documentElement.classList.add('overlay-mode');
+  const api = window.skillscalarDesktop;
+  const renderer = createOverlayRenderer(appEl);
+  api.onOverlayFlash((box) => {
+    renderer.flash(box);
+  });
+  api.notifyOverlayReady();
+} else if (isGuideWindow) {
   const api = window.skillscalarDesktop;
   const initialState = createSessionState();
   initialState.micState = 'connecting';
@@ -51,6 +63,7 @@ if (isGuideWindow) {
     : createWebAudioAdapters();
   const screenSource = isDesktop ? createDesktopScreenSource() : createWebScreenSource();
   const guideUI = isDesktop ? createDesktopGuideUI() : createWebGuideUI();
+  const overlay = isDesktop ? createDesktopOverlay() : createWebOverlay();
   const tokenClient = isDesktop ? createDesktopTokenClient() : createWebTokenClient();
   const storage = isDesktop ? createDesktopStorage() : createWebStorage();
   const checkEnv = isDesktop ? checkDesktopEnvironment : checkWebEnvironment;
@@ -61,6 +74,7 @@ if (isGuideWindow) {
     audioOut,
     screenSource,
     guideUI,
+    overlay,
     tokenClient,
     storage,
     mapError,

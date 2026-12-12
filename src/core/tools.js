@@ -82,6 +82,24 @@ export const TUTOR_TOOLS = [
           required: ['goal', 'total_steps', 'hints_used'],
         },
       },
+      {
+        name: 'highlight',
+        behavior: Behavior.NON_BLOCKING,
+        description:
+          'Call silently to draw a temporary outline around an on-screen target you are telling the user to click or find. Pass box = [ymin, xmin, ymax, xmax] as four integers normalised 0-1000 relative to the full shared screen frame.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            box: {
+              type: Type.ARRAY,
+              items: { type: Type.INTEGER },
+              description:
+                'Normalized bounding box [ymin, xmin, ymax, xmax] with four integers from 0 to 1000 relative to the full shared frame.',
+            },
+          },
+          required: ['box'],
+        },
+      },
     ],
   },
 ];

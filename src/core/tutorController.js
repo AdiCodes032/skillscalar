@@ -9,6 +9,7 @@ export class TutorController {
    * @param {import('../ports/audioOut.js').AudioOut} deps.audioOut
    * @param {import('../ports/screenSource.js').ScreenSource} deps.screenSource
    * @param {import('../ports/guideUI.js').GuideUI} deps.guideUI
+   * @param {import('../ports/overlay.js').Overlay} [deps.overlay]
    * @param {import('../ports/tokenClient.js').TokenClient} deps.tokenClient
    * @param {import('../ports/storage.js').Storage} [deps.storage]
    * @param {(err: any, kind: 'audio'|'mic'|'screen') => string} [deps.mapError]
@@ -19,6 +20,7 @@ export class TutorController {
     audioOut,
     screenSource,
     guideUI,
+    overlay,
     tokenClient,
     storage,
     mapError,
@@ -28,6 +30,7 @@ export class TutorController {
     this.audioOut = audioOut;
     this.screenSource = screenSource;
     this.guideUI = guideUI;
+    this.overlay = overlay;
     this.tokenClient = tokenClient;
     this.storage = storage;
     this.mapError = mapError || ((err, kind) => err?.message || `Could not start ${kind}. Please try again.`);
@@ -244,6 +247,7 @@ export class TutorController {
         handleTutorToolCall(this.state, name, args, {
           onSyncGuide: () => this.syncGuide(),
           onBeginTaskCompletion: () => this._beginTaskCompletion(),
+          overlay: this.overlay,
         });
       },
       onStatusChange: (status) => {
