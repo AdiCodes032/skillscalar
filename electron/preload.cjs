@@ -1,0 +1,34 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('skillscalarDesktop', {
+  isElectron: true,
+  platform: process.platform,
+
+  getConfig: () => ipcRenderer.invoke('skillscalar:get-config'),
+  mintToken: () => ipcRenderer.invoke('skillscalar:mint-token'),
+  checkPermissions: () => ipcRenderer.invoke('skillscalar:check-permissions'),
+
+  openGuideWindow: (initialState) => ipcRenderer.invoke('skillscalar:open-guide', initialState),
+  closeGuideWindow: () => ipcRenderer.invoke('skillscalar:close-guide'),
+  updateGuideState: (state) => ipcRenderer.send('skillscalar:update-guide-state', state),
+  notifyGuideReady: () => ipcRenderer.send('skillscalar:guide-ready'),
+  sendGuideAction: (action) => ipcRenderer.send('skillscalar:guide-action', action),
+
+  onGuideState: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('skillscalar:guide-state', listener);
+    return () => ipcRenderer.removeListener('skillscalar:guide-state', listener);
+  },
+
+  onGuideAction: (callback) => {
+    const listener = (_event, action) => callback(action);
+    ipcRenderer.on('skillscalar:guide-action', listener);
+    return () => ipcRenderer.removeListener('skillscalar:guide-action', listener);
+  },
+
+  onGuideClosed: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('skillscalar:guide-closed', listener);
+    return () => ipcRenderer.removeListener('skillscalar:guide-closed', listener);
+  },
+});

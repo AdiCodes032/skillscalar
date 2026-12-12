@@ -4,17 +4,40 @@
   "private": true,
   "description": "Voice-first computer tutor prototype for elderly and cognitively-impaired users",
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
     "dev:server": "node server/index.js",
     "dev:client": "vite",
     "build": "vite build",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "dev:desktop": "concurrently -k \"npm run dev:client\" \"wait-on http://localhost:5173 && electron . --dev\"",
+    "build:desktop": "npm run build && electron-builder --win"
+  },
+  "build": {
+    "appId": "com.skillscalar.desktop",
+    "productName": "SkillScalar",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "server/**/*",
+      "prompts/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    }
   },
   "dependencies": {
     "@google/genai": "latest",
     "express": "^5.1.0"
   },
   "devDependencies": {
-    "vite": "^6.0.0"
+    "concurrently": "^10.1.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "vite": "^6.0.0",
+    "wait-on": "^9.5.1"
   }
 }

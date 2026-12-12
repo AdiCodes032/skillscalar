@@ -825,6 +825,7 @@ a:focus-visible,
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  -webkit-app-region: drag;
 }
 
 .watching-pill {

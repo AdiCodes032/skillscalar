@@ -1,0 +1,312 @@
+import { LiveTutorSession } from './liveSession.js';
+import { createSessionState, logSessionEvent } from './sessionState.js';
+import { handleTutorToolCall } from './toolHandlers.js';
+
+export class TutorController {
+  /**
+   * @param {Object} deps
+   * @param {import('../ports/audioIn.js').AudioIn} deps.audioIn
+   * @param {import('../ports/audioOut.js').AudioOut} deps.audioOut
+   * @param {import('../ports/screenSource.js').ScreenSource} deps.screenSource
+   * @param {import('../ports/guideUI.js').GuideUI} deps.guideUI
+   * @param {import('../ports/tokenClient.js').TokenClient} deps.tokenClient
+   * @param {import('../ports/storage.js').Storage} [deps.storage]
+   * @param {(err: any, kind: 'audio'|'mic'|'screen') => string} [deps.mapError]
+   * @param {() => void} [deps.onRender]
+   */
+  constructor({
+    audioIn,
+    audioOut,
+    screenSource,
+    guideUI,
+    tokenClient,
+    storage,
+    mapError,
+    onRender,
+  }) {
+    this.audioIn = audioIn;
+    this.audioOut = audioOut;
+    this.screenSource = screenSource;
+    this.guideUI = guideUI;
+    this.tokenClient = tokenClient;
+    this.storage = storage;
+    this.mapError = mapError || ((err, kind) => err?.message || `Could not start ${kind}. Please try again.`);
+    this.onRender = onRender;
+
+    this.state = createSessionState();
+    this.liveSession = null;
+    this.completionTimer = null;
+    this.isCompleting = false;
+  }
+
+  async init() {
+    this.onRender?.();
+
+    try {
+      const cfg = await this.tokenClient.getConfig();
+      if (cfg) {
+        this.state.serverKeyConfigured = Boolean(cfg.serverKeyConfigured);
+        if (cfg.model) {
+          this.state.model = cfg.model;
+        }
+        if (this.state.phase === 'home') {
+          this.onRender?.();
+        }
+      }
+    } catch {
+      // Keep default no-key state if config endpoint is unreachable.
+    }
+  }
+
+  syncGuide() {
+    this.guideUI.setState(this.state);
+  }
+
+  handleRepeat() {
+    if (!this.liveSession || this.state.phase !== 'active') {
+      return;
+    }
+    this.audioOut.flush();
+    this.state.micState = 'thinking';
+    this.syncGuide();
+    this.liveSession.sendRepeatRequest();
+  }
+
+  handleAskFamily() {
+    this.state.familyNotified = true;
+    logSessionEvent(this.state, 'family_help_demo', { reason: this.state.helpReason });
+    this.syncGuide();
+  }
+
+  _beginTaskCompletion() {
+    if (this.isCompleting) {
+      return;
+    }
+    this.isCompleting = true;
+
+    // Stop capturing screen immediately so the session winds down cleanly.
+    this.screenSource.stop();
+    this.state.watchingScreen = false;
+    this.syncGuide();
+
+    const finalize = () => {
+      if (this.completionTimer !== null) {
+        clearTimeout(this.completionTimer);
+        this.completionTimer = null;
+      }
+      void this.stopSession({ nextPhase: 'recap' });
+    };
+
+    // Let any final spoken praise finish playing (up to 4.5s) before closing socket and guide.
+    this.completionTimer = setTimeout(finalize, 4500);
+    if (!this.audioOut.isPlaying()) {
+      setTimeout(() => {
+        if (this.isCompleting && !this.audioOut.isPlaying()) {
+          finalize();
+        }
+      }, 1200);
+    }
+  }
+
+  async startSession() {
+    if (this.state.phase === 'active') {
+      return;
+    }
+
+    this.state.errorBanner = '';
+    this.state.micState = 'connecting';
+    this.state.caption = 'Connecting to your tutor...';
+    this.state.language = '';
+    this.state.watchingScreen = false;
+    this.state.helpReason = null;
+    this.state.familyNotified = false;
+    this.state.recap = null;
+    this.state.sessionLog = [];
+    this.isCompleting = false;
+
+    this.audioOut.setCallbacks?.({
+      onPlaybackChange: (playing) => {
+        if (this.state.phase !== 'active') {
+          return;
+        }
+        if (playing) {
+          this.state.micState = 'speaking';
+          this.syncGuide();
+        } else if (this.isCompleting) {
+          void this.stopSession({ nextPhase: 'recap' });
+        } else {
+          this.state.micState = 'listening';
+          this.syncGuide();
+        }
+      },
+    });
+
+    // 1. Create/resume AudioContext synchronously inside user gesture.
+    try {
+      await this.audioIn.init?.();
+      await this.audioOut.init?.();
+    } catch (err) {
+      this.state.errorBanner = this.mapError(err, 'audio');
+      await this.stopSession({ nextPhase: 'home', preserveError: true });
+      return;
+    }
+
+    // 2. Request microphone access.
+    try {
+      await this.audioIn.start({
+        onAudioChunk: (base64Pcm16) => {
+          this.liveSession?.sendAudioChunk(base64Pcm16);
+        },
+        onLocalSpeechStart: () => {
+          if (this.state.phase === 'active' && !this.audioOut.isPlaying()) {
+            this.state.micState = 'listening';
+            this.syncGuide();
+          }
+        },
+        onLocalSpeechEnd: () => {
+          if (this.state.phase === 'active' && !this.audioOut.isPlaying()) {
+            this.audioOut.playThinkingChime?.();
+            this.state.micState = 'thinking';
+            this.syncGuide();
+          }
+        },
+      });
+    } catch (err) {
+      this.state.errorBanner = this.mapError(err, 'mic');
+      await this.stopSession({ nextPhase: 'home', preserveError: true });
+      return;
+    }
+
+    // 3. Request shared window / screen.
+    const onStreamEnded = () => {
+      if (this.state.phase === 'active' && !this.isCompleting) {
+        this.state.errorBanner = 'Screen sharing ended. Click Start when you want to continue.';
+        void this.stopSession({ nextPhase: 'home', preserveError: true });
+      }
+    };
+
+    try {
+      await this.screenSource.requestShare?.({ onStreamEnded });
+      this.state.watchingScreen = true;
+    } catch (err) {
+      this.state.errorBanner = this.mapError(err, 'screen');
+      await this.stopSession({ nextPhase: 'home', preserveError: true });
+      return;
+    }
+
+    // 4. Open Guide UI (PiP on web, always-on-top window on desktop, or docked in main page).
+    try {
+      await this.guideUI.show(this.state, {
+        onRepeat: () => this.handleRepeat(),
+        onStop: () => void this.stopSession({ nextPhase: 'home' }),
+        onAskFamily: () => this.handleAskFamily(),
+        onDockToMain: () => {
+          if (this.state.phase === 'active' && !this.isCompleting) {
+            this.onRender?.();
+          }
+        },
+      });
+    } catch {
+      // Fall back to main page cleanly if floating guide is blocked or unsupported.
+    }
+
+    this.state.phase = 'active';
+    this.onRender?.();
+
+    // 5. Connect Live API session with system prompt and 3 tools.
+    this.liveSession = new LiveTutorSession({
+      model: this.state.model,
+      manualApiKey: this.state.manualApiKey,
+      tokenClient: this.tokenClient,
+      onAudioOut: (base64Pcm24k) => {
+        this.audioOut.enqueue(base64Pcm24k);
+      },
+      onInterrupted: () => {
+        this.audioOut.flush();
+        if (this.state.phase === 'active') {
+          this.state.micState = 'listening';
+          this.syncGuide();
+        }
+      },
+      onOutputTranscript: (text) => {
+        if (text) {
+          this.state.caption = text;
+          this.syncGuide();
+        }
+      },
+      onTurnComplete: () => {
+        if (this.state.phase === 'active' && !this.audioOut.isPlaying()) {
+          this.state.micState = 'listening';
+          this.syncGuide();
+        }
+      },
+      onToolCall: (name, args) => {
+        handleTutorToolCall(this.state, name, args, {
+          onSyncGuide: () => this.syncGuide(),
+          onBeginTaskCompletion: () => this._beginTaskCompletion(),
+        });
+      },
+      onStatusChange: (status) => {
+        if (this.state.phase !== 'active') {
+          return;
+        }
+        if (status === 'connecting' || status === 'reconnecting') {
+          this.state.micState = 'connecting';
+        } else if (status === 'connected' && !this.audioOut.isPlaying()) {
+          this.state.micState = 'listening';
+        }
+        this.syncGuide();
+      },
+      onError: (err) => {
+        this.state.errorBanner = err?.message || 'The tutor connection closed unexpectedly.';
+        void this.stopSession({ nextPhase: 'home', preserveError: true });
+      },
+    });
+
+    try {
+      await this.liveSession.start();
+      if (this.state.phase === 'active') {
+        this.screenSource.start({
+          onFrame: (base64Jpeg) => {
+            this.liveSession?.sendVideoFrame(base64Jpeg);
+          },
+          onStreamEnded,
+        });
+        this.state.micState = 'listening';
+        if (this.state.caption === 'Connecting to your tutor...') {
+          this.state.caption = 'Starting your session...';
+        }
+        this.syncGuide();
+      }
+    } catch (err) {
+      this.state.errorBanner = err?.message || 'Failed to connect to Gemini Live.';
+      await this.stopSession({ nextPhase: 'home', preserveError: true });
+    }
+  }
+
+  async stopSession({ nextPhase = 'home', preserveError = false } = {}) {
+    if (this.completionTimer !== null) {
+      clearTimeout(this.completionTimer);
+      this.completionTimer = null;
+    }
+    this.isCompleting = false;
+
+    if (!preserveError) {
+      this.state.errorBanner = '';
+    }
+
+    const currentLive = this.liveSession;
+    this.liveSession = null;
+    currentLive?.close();
+
+    this.screenSource.stop();
+    await this.audioIn.stop();
+    await this.audioOut.stop();
+    await this.guideUI.hide();
+
+    this.state.watchingScreen = false;
+    this.state.micState = 'idle';
+    this.state.phase = nextPhase;
+    this.onRender?.();
+  }
+}

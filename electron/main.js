@@ -1,0 +1,272 @@
+import {
+  app,
+  BrowserWindow,
+  desktopCapturer,
+  ipcMain,
+  screen,
+  session,
+  shell,
+  systemPreferences,
+} from 'electron';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getConfig, mintEphemeralToken } from '../server/tokenService.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+// Load .env from app root or cwd if present; never fail when absent.
+for (const envPath of [path.join(ROOT_DIR, '.env'), undefined]) {
+  try {
+    if (envPath) {
+      process.loadEnvFile?.(envPath);
+    } else {
+      process.loadEnvFile?.();
+    }
+    break;
+  } catch {
+    // Ignore missing .env
+  }
+}
+
+let mainWindow = null;
+let guideWindow = null;
+let closingGuideProgrammatically = false;
+let latestGuideState = null;
+
+function getRendererEntry() {
+  const devUrl = process.env.VITE_DEV_SERVER_URL?.trim();
+  if (devUrl) {
+    return { type: 'url', value: devUrl };
+  }
+  if (process.argv.includes('--dev')) {
+    return { type: 'url', value: 'http://localhost:5173' };
+  }
+  return { type: 'file', value: path.join(ROOT_DIR, 'dist', 'index.html') };
+}
+
+function createMainWindow() {
+  mainWindow = new BrowserWindow({
+    width: 980,
+    height: 780,
+    minWidth: 520,
+    minHeight: 600,
+    title: 'SkillScalar',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  const entry = getRendererEntry();
+  if (entry.type === 'url') {
+    void mainWindow.loadURL(entry.value);
+  } else {
+    void mainWindow.loadFile(entry.value);
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    closeGuideWindow();
+  });
+}
+
+function openGuideWindow(initialState) {
+  if (initialState) {
+    latestGuideState = initialState;
+  }
+
+  if (guideWindow && !guideWindow.isDestroyed()) {
+    guideWindow.show();
+    if (latestGuideState) {
+      guideWindow.webContents.send('skillscalar:guide-state', latestGuideState);
+    }
+    return true;
+  }
+
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const { workArea } = primaryDisplay;
+  const width = 360;
+  const height = 440;
+  const x = Math.max(workArea.x, workArea.x + workArea.width - width - 20);
+  const y = workArea.y + 20;
+
+  guideWindow = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    frame: false,
+    alwaysOnTop: true,
+    resizable: true,
+    minWidth: 320,
+    minHeight: 380,
+    skipTaskbar: false,
+    title: 'SkillScalar Guide',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+
+  guideWindow.setAlwaysOnTop(true, 'floating');
+
+  const entry = getRendererEntry();
+  if (entry.type === 'url') {
+    const url = new URL(entry.value);
+    url.searchParams.set('guide', '1');
+    void guideWindow.loadURL(url.toString());
+  } else {
+    void guideWindow.loadFile(entry.value, { query: { guide: '1' } });
+  }
+
+  guideWindow.webContents.on('did-finish-load', () => {
+    if (guideWindow && !guideWindow.isDestroyed() && latestGuideState) {
+      guideWindow.webContents.send('skillscalar:guide-state', latestGuideState);
+    }
+  });
+
+  guideWindow.on('closed', () => {
+    guideWindow = null;
+    if (!closingGuideProgrammatically && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('skillscalar:guide-closed');
+    }
+    closingGuideProgrammatically = false;
+  });
+
+  return true;
+}
+
+function closeGuideWindow() {
+  if (guideWindow && !guideWindow.isDestroyed()) {
+    closingGuideProgrammatically = true;
+    guideWindow.close();
+  }
+  guideWindow = null;
+  latestGuideState = null;
+}
+
+function setupMediaAndDisplayHandlers() {
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    if (permission === 'media' || permission === 'display-capture') {
+      callback(true);
+      return;
+    }
+    callback(false);
+  });
+
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      if (process.platform === 'darwin') {
+        const screenStatus = systemPreferences.getMediaAccessStatus('screen');
+        if (screenStatus === 'denied' || screenStatus === 'restricted') {
+          callback({});
+          return;
+        }
+      }
+
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (!sources.length) {
+        callback({});
+        return;
+      }
+
+      const primaryId = String(screen.getPrimaryDisplay().id);
+      const primarySource =
+        sources.find((src) => src.display_id === primaryId) || sources[0];
+
+      callback({ video: primarySource });
+    } catch (err) {
+      console.error('[electron] Failed to acquire display media source:', err);
+      callback({});
+    }
+  });
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle('skillscalar:get-config', () => {
+    return getConfig();
+  });
+
+  ipcMain.handle('skillscalar:mint-token', async () => {
+    return mintEphemeralToken();
+  });
+
+  ipcMain.handle('skillscalar:check-permissions', async () => {
+    const platform = process.platform;
+    let micStatus = 'granted';
+    let screenStatus = 'granted';
+
+    if (platform === 'darwin') {
+      micStatus = systemPreferences.getMediaAccessStatus('microphone');
+      if (micStatus === 'not-determined') {
+        const granted = await systemPreferences.askForMediaAccess('microphone');
+        micStatus = granted ? 'granted' : 'denied';
+      }
+      screenStatus = systemPreferences.getMediaAccessStatus('screen');
+    }
+
+    return { platform, micStatus, screenStatus };
+  });
+
+  ipcMain.handle('skillscalar:open-guide', (_event, initialState) => {
+    return openGuideWindow(initialState);
+  });
+
+  ipcMain.handle('skillscalar:close-guide', () => {
+    closeGuideWindow();
+    return true;
+  });
+
+  ipcMain.on('skillscalar:update-guide-state', (_event, state) => {
+    latestGuideState = state;
+    if (guideWindow && !guideWindow.isDestroyed()) {
+      guideWindow.webContents.send('skillscalar:guide-state', state);
+    }
+  });
+
+  ipcMain.on('skillscalar:guide-ready', (event) => {
+    if (latestGuideState) {
+      event.sender.send('skillscalar:guide-state', latestGuideState);
+    }
+  });
+
+  ipcMain.on('skillscalar:guide-action', (_event, action) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('skillscalar:guide-action', action);
+    }
+  });
+}
+
+app.whenReady().then(() => {
+  setupMediaAndDisplayHandlers();
+  registerIpcHandlers();
+  createMainWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

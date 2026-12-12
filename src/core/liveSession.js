@@ -7,13 +7,7 @@ import {
   StartSensitivity,
 } from '@google/genai';
 import { TUTOR_TOOLS } from './tools.js';
-import systemPrompt from '../../prompts/system.md?raw';
-
-const KICKOFF_PROMPT =
-  "[Session started. Greet the user warmly in one short sentence in English and Hindi, and ask what they'd like to learn to do today.]";
-
-const REPEAT_PROMPT =
-  '[The user pressed Repeat. Please say the last instruction again gently in different, simpler words.]';
+import { getSystemPrompt, KICKOFF_PROMPT, REPEAT_PROMPT } from './promptLoader.js';
 
 const INPUT_LANGUAGE_HINTS = ['hi', 'bn', 'mr', 'en'];
 const CONTEXT_TRIGGER_TOKENS = '50000';
@@ -25,6 +19,7 @@ export class LiveTutorSession {
   constructor({
     model,
     manualApiKey = '',
+    tokenClient,
     onAudioOut,
     onInterrupted,
     onOutputTranscript,
@@ -36,6 +31,7 @@ export class LiveTutorSession {
   }) {
     this.model = model || 'gemini-3.8-live';
     this.manualApiKey = manualApiKey.trim();
+    this.tokenClient = tokenClient;
 
     this.onAudioOut = onAudioOut;
     this.onInterrupted = onInterrupted;
@@ -66,7 +62,7 @@ export class LiveTutorSession {
     this.latestResumptionHandle = null;
     this.consecutiveFailures = 0;
 
-    this.systemPrompt = systemPrompt;
+    this.systemPrompt = getSystemPrompt();
     await this._openConnection({ isResume: false });
 
     if (this.session && this.active) {
@@ -75,15 +71,11 @@ export class LiveTutorSession {
   }
 
   async _mintEphemeralToken() {
-    const res = await fetch('/api/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || `Token request failed (${res.status})`);
+    if (!this.tokenClient) {
+      throw new Error('TokenClient is required when no manual API key is provided');
     }
-    if (!data.name) {
+    const data = await this.tokenClient.mintToken();
+    if (!data?.name) {
       throw new Error('Server returned an empty ephemeral token');
     }
     if (data.model) {

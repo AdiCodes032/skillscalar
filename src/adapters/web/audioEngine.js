@@ -72,7 +72,7 @@ export class AudioEngine {
       video: false,
     });
 
-    await this.ctx.audioWorklet.addModule('/pcm-worklet.js');
+    await this.ctx.audioWorklet.addModule('./pcm-worklet.js');
 
     this.micSource = this.ctx.createMediaStreamSource(this.micStream);
     this.workletNode = new AudioWorkletNode(this.ctx, 'pcm-capture-processor');
