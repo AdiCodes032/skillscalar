@@ -95,16 +95,6 @@ html.overlay-mode body {
   pointer-events: none;
 }
 
-.highlight-overlay-rect {
-  fill: none;
-  stroke: #ff4500;
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.95))
-    drop-shadow(0 0 8px rgba(255, 255, 255, 0.65));
-}
-
 button,
 input {
   font-family: inherit;

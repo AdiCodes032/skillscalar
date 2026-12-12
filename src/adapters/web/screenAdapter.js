@@ -16,6 +16,9 @@ export function createWebScreenSource() {
       }
       capture.startStreaming();
     },
+    captureNow() {
+      capture.captureNow();
+    },
     stop() {
       capture.stop();
     },

@@ -101,7 +101,11 @@ export class ScreenCapture {
     this.ticker.start();
   }
 
-  _captureAndSend() {
+  captureNow() {
+    this._captureAndSend({ force: true });
+  }
+
+  _captureAndSend({ force = false } = {}) {
     if (!this.active || !this.video || !this.canvas || !this.ctx) {
       return;
     }
@@ -110,8 +114,8 @@ export class ScreenCapture {
     }
 
     const now = performance.now();
-    // Enforce no more than 1 frame per second.
-    if (this.lastFrameSentAt > 0 && now - this.lastFrameSentAt < 950) {
+    // Enforce no more than 1 frame per second unless explicitly forced.
+    if (!force && this.lastFrameSentAt > 0 && now - this.lastFrameSentAt < 950) {
       return;
     }
 

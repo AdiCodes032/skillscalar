@@ -216,7 +216,6 @@ function openOverlayWindow() {
 
   overlayWindow.setIgnoreMouseEvents(true);
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-  overlayWindow.setContentProtection(true);
 
   const entry = getRendererEntry();
   if (entry.type === 'url') {

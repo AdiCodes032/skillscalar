@@ -1,4 +1,5 @@
 import { LiveTutorSession } from './liveSession.js';
+import { DRAW_MS } from './highlightConfig.js';
 import { createSessionState, logSessionEvent } from './sessionState.js';
 import { handleTutorToolCall } from './toolHandlers.js';
 
@@ -42,6 +43,7 @@ export class TutorController {
     this.state = createSessionState();
     this.liveSession = null;
     this.completionTimer = null;
+    this.highlightFrameTimer = null;
     this.isCompleting = false;
   }
 
@@ -142,6 +144,8 @@ export class TutorController {
     this.state.helpReason = null;
     this.state.familyNotified = false;
     this.state.recap = null;
+    this.state.currentStepKey = null;
+    this.state.highlightTarget = null;
     this.state.sessionLog = [];
     this.isCompleting = false;
 
@@ -281,6 +285,7 @@ export class TutorController {
         return handleTutorToolCall(this.state, name, args, {
           onSyncGuide: () => this.syncGuide(),
           onBeginTaskCompletion: () => this._beginTaskCompletion(),
+          onHighlightDrawn: () => this._scheduleHighlightFrame(),
           overlay: this.overlay,
           memory: this.memory,
         });
@@ -323,10 +328,26 @@ export class TutorController {
     }
   }
 
+  _scheduleHighlightFrame() {
+    if (this.highlightFrameTimer !== null) {
+      clearTimeout(this.highlightFrameTimer);
+    }
+    this.highlightFrameTimer = setTimeout(() => {
+      this.highlightFrameTimer = null;
+      if (this.state.phase === 'active' && !this.isCompleting) {
+        this.screenSource.captureNow?.();
+      }
+    }, DRAW_MS + 150);
+  }
+
   async stopSession({ nextPhase = 'home', preserveError = false } = {}) {
     if (this.completionTimer !== null) {
       clearTimeout(this.completionTimer);
       this.completionTimer = null;
+    }
+    if (this.highlightFrameTimer !== null) {
+      clearTimeout(this.highlightFrameTimer);
+      this.highlightFrameTimer = null;
     }
     this.isCompleting = false;
 

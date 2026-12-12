@@ -15,6 +15,8 @@ export function createSessionState() {
     helpReason: null,
     familyNotified: false,
     recap: null,
+    currentStepKey: null,
+    highlightTarget: null,
     sessionLog: [],
   };
 }

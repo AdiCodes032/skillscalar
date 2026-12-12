@@ -9,6 +9,7 @@
  * @typedef {Object} ScreenSource
  * @property {() => Promise<void>} [requestShare]
  * @property {(callbacks: ScreenSourceCallbacks) => void} start
+ * @property {() => void} [captureNow]
  * @property {() => void} stop
  */
 

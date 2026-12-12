@@ -2,6 +2,7 @@ import { logSessionEvent } from './sessionState.js';
 import { prepareCompressedMemory, prepareSavedLine } from './memoryPolicy.js';
 
 const MIN_BOX_EXTENT = 10; // ~1% of 0-1000 normalised frame
+const MAX_HIGHLIGHT_CORRECTIONS = 2;
 
 function normalizeHighlightBox(rawBox) {
   if (!Array.isArray(rawBox) || rawBox.length !== 4) {
@@ -29,7 +30,7 @@ export async function handleTutorToolCall(
   state,
   name,
   args,
-  { onSyncGuide, onBeginTaskCompletion, overlay, memory }
+  { onSyncGuide, onBeginTaskCompletion, onHighlightDrawn, overlay, memory }
 ) {
   logSessionEvent(state, `tool:${name}`, args);
 
@@ -71,12 +72,39 @@ export async function handleTutorToolCall(
       console.debug('[highlight] ignored invalid or tiny box:', args?.box);
       return;
     }
-    console.debug('[highlight] box:', box);
+
+    const stepKey = state.currentStepKey ?? null;
+    if (!state.highlightTarget || state.highlightTarget.stepKey !== stepKey) {
+      state.highlightTarget = { stepKey, corrections: 0 };
+      console.debug('[highlight] box:', box);
+    } else if (state.highlightTarget.corrections >= MAX_HIGHLIGHT_CORRECTIONS) {
+      console.debug(
+        `[highlight] max corrections (${MAX_HIGHLIGHT_CORRECTIONS}) reached for current target, ignoring:`,
+        box
+      );
+      return;
+    } else {
+      state.highlightTarget.corrections += 1;
+      console.debug(
+        `[highlight] correction ${state.highlightTarget.corrections}/${MAX_HIGHLIGHT_CORRECTIONS}:`,
+        box
+      );
+    }
+
     overlay?.flash(box);
+    onHighlightDrawn?.();
     return;
   }
 
   if (name === 'report_step') {
+    const stepKey = `${args?.goal || ''}#${args?.step_index ?? ''}`;
+    state.currentStepKey = stepKey;
+    if (
+      args?.status === 'completed' ||
+      (state.highlightTarget && state.highlightTarget.stepKey !== stepKey)
+    ) {
+      state.highlightTarget = null;
+    }
     if (args.language) {
       state.language = args.language;
     }
@@ -99,6 +127,7 @@ export async function handleTutorToolCall(
   }
 
   if (name === 'complete_task') {
+    state.highlightTarget = null;
     state.recap = {
       goal: args.goal || 'Your task',
       total_steps: Number.isFinite(args.total_steps) ? args.total_steps : 0,
