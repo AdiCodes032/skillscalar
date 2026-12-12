@@ -41,4 +41,8 @@ contextBridge.exposeInMainWorld('skillscalarDesktop', {
     ipcRenderer.on('skillscalar:overlay-flash', listener);
     return () => ipcRenderer.removeListener('skillscalar:overlay-flash', listener);
   },
+
+  getMemory: () => ipcRenderer.invoke('skillscalar:get-memory'),
+  setMemory: (text) => ipcRenderer.invoke('skillscalar:set-memory', text),
+  getPrevMemory: () => ipcRenderer.invoke('skillscalar:get-prev-memory'),
 });

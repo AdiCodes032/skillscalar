@@ -1,4 +1,5 @@
 import { createMicOrbElement } from './guideView.js';
+import { renderMemoryTab } from './memoryView.js';
 
 function initHomeReveal(doc, container) {
   const elements = Array.from(container.querySelectorAll('.home-reveal'));
@@ -80,11 +81,44 @@ export function renderHomeView({
   envIssues = [],
   onStart,
   onManualKeyChange,
+  onTabChange,
+  onSaveMemory,
 }) {
   mountEl.innerHTML = '';
 
   const shell = doc.createElement('main');
   shell.className = 'page-shell page-shell--home';
+
+  const tabBar = doc.createElement('nav');
+  tabBar.className = 'home-tabs';
+  tabBar.setAttribute('role', 'tablist');
+  tabBar.setAttribute('aria-label', 'Home sections');
+
+  const activeTab = state.homeTab === 'memory' ? 'memory' : 'tutor';
+  for (const [id, label] of [
+    ['tutor', 'Tutor'],
+    ['memory', 'Memory'],
+  ]) {
+    const tabBtn = doc.createElement('button');
+    tabBtn.type = 'button';
+    tabBtn.className = `home-tab${activeTab === id ? ' is-active' : ''}`;
+    tabBtn.setAttribute('role', 'tab');
+    tabBtn.setAttribute('aria-selected', activeTab === id ? 'true' : 'false');
+    tabBtn.textContent = label;
+    tabBtn.addEventListener('click', () => {
+      if (activeTab !== id) {
+        onTabChange?.(id);
+      }
+    });
+    tabBar.appendChild(tabBtn);
+  }
+  shell.appendChild(tabBar);
+
+  if (activeTab === 'memory') {
+    renderMemoryTab({ doc, container: shell, state, onSaveMemory });
+    mountEl.appendChild(shell);
+    return;
+  }
 
   for (const issue of envIssues) {
     const banner = doc.createElement('div');

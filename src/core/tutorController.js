@@ -10,6 +10,7 @@ export class TutorController {
    * @param {import('../ports/screenSource.js').ScreenSource} deps.screenSource
    * @param {import('../ports/guideUI.js').GuideUI} deps.guideUI
    * @param {import('../ports/overlay.js').Overlay} [deps.overlay]
+   * @param {import('../ports/memory.js').MemoryPort} [deps.memory]
    * @param {import('../ports/tokenClient.js').TokenClient} deps.tokenClient
    * @param {import('../ports/storage.js').Storage} [deps.storage]
    * @param {(err: any, kind: 'audio'|'mic'|'screen') => string} [deps.mapError]
@@ -21,6 +22,7 @@ export class TutorController {
     screenSource,
     guideUI,
     overlay,
+    memory,
     tokenClient,
     storage,
     mapError,
@@ -31,6 +33,7 @@ export class TutorController {
     this.screenSource = screenSource;
     this.guideUI = guideUI;
     this.overlay = overlay;
+    this.memory = memory;
     this.tokenClient = tokenClient;
     this.storage = storage;
     this.mapError = mapError || ((err, kind) => err?.message || `Could not start ${kind}. Please try again.`);
@@ -46,6 +49,14 @@ export class TutorController {
     this.onRender?.();
 
     try {
+      if (this.memory) {
+        this.state.memoryText = (await this.memory.getMemory()) || '';
+      }
+    } catch {
+      this.state.memoryText = '';
+    }
+
+    try {
       const cfg = await this.tokenClient.getConfig();
       if (cfg) {
         this.state.serverKeyConfigured = Boolean(cfg.serverKeyConfigured);
@@ -59,6 +70,18 @@ export class TutorController {
     } catch {
       // Keep default no-key state if config endpoint is unreachable.
     }
+
+    if (this.state.phase === 'home') {
+      this.onRender?.();
+    }
+  }
+
+  async saveMemory(text) {
+    if (!this.memory) {
+      return;
+    }
+    await this.memory.setMemory(text);
+    this.state.memoryText = text;
   }
 
   syncGuide() {
@@ -81,6 +104,16 @@ export class TutorController {
     this.syncGuide();
   }
 
+  _scheduleCompletionFinalize(delayMs = 12000) {
+    if (this.completionTimer !== null) {
+      clearTimeout(this.completionTimer);
+    }
+    this.completionTimer = setTimeout(() => {
+      this.completionTimer = null;
+      void this.stopSession({ nextPhase: 'recap' });
+    }, delayMs);
+  }
+
   _beginTaskCompletion() {
     if (this.isCompleting) {
       return;
@@ -92,23 +125,8 @@ export class TutorController {
     this.state.watchingScreen = false;
     this.syncGuide();
 
-    const finalize = () => {
-      if (this.completionTimer !== null) {
-        clearTimeout(this.completionTimer);
-        this.completionTimer = null;
-      }
-      void this.stopSession({ nextPhase: 'recap' });
-    };
-
-    // Let any final spoken praise finish playing (up to 4.5s) before closing socket and guide.
-    this.completionTimer = setTimeout(finalize, 4500);
-    if (!this.audioOut.isPlaying()) {
-      setTimeout(() => {
-        if (this.isCompleting && !this.audioOut.isPlaying()) {
-          finalize();
-        }
-      }, 1200);
-    }
+    // Give enough time for a final spoken wrap-up and any memory-save confirmation.
+    this._scheduleCompletionFinalize(this.audioOut.isPlaying() ? 15000 : 12000);
   }
 
   async startSession() {
@@ -133,10 +151,14 @@ export class TutorController {
           return;
         }
         if (playing) {
+          if (this.isCompleting && this.completionTimer !== null) {
+            clearTimeout(this.completionTimer);
+            this.completionTimer = null;
+          }
           this.state.micState = 'speaking';
           this.syncGuide();
         } else if (this.isCompleting) {
-          void this.stopSession({ nextPhase: 'recap' });
+          this._scheduleCompletionFinalize(12000);
         } else {
           this.state.micState = 'listening';
           this.syncGuide();
@@ -161,6 +183,10 @@ export class TutorController {
           this.liveSession?.sendAudioChunk(base64Pcm16);
         },
         onLocalSpeechStart: () => {
+          if (this.isCompleting && this.completionTimer !== null) {
+            clearTimeout(this.completionTimer);
+            this.completionTimer = null;
+          }
           if (this.state.phase === 'active' && !this.audioOut.isPlaying()) {
             this.state.micState = 'listening';
             this.syncGuide();
@@ -216,10 +242,18 @@ export class TutorController {
     this.state.phase = 'active';
     this.onRender?.();
 
-    // 5. Connect Live API session with system prompt and 3 tools.
+    let userNotes = '';
+    try {
+      userNotes = (await this.memory?.getMemory?.()) || '';
+    } catch {
+      userNotes = '';
+    }
+
+    // 5. Connect Live API session with system prompt and tools.
     this.liveSession = new LiveTutorSession({
       model: this.state.model,
       manualApiKey: this.state.manualApiKey,
+      userNotes,
       tokenClient: this.tokenClient,
       onAudioOut: (base64Pcm24k) => {
         this.audioOut.enqueue(base64Pcm24k);
@@ -244,10 +278,11 @@ export class TutorController {
         }
       },
       onToolCall: (name, args) => {
-        handleTutorToolCall(this.state, name, args, {
+        return handleTutorToolCall(this.state, name, args, {
           onSyncGuide: () => this.syncGuide(),
           onBeginTaskCompletion: () => this._beginTaskCompletion(),
           overlay: this.overlay,
+          memory: this.memory,
         });
       },
       onStatusChange: (status) => {

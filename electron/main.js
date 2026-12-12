@@ -8,6 +8,7 @@ import {
   shell,
   systemPreferences,
 } from 'electron';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConfig, mintEphemeralToken } from '../server/tokenService.js';
@@ -302,6 +303,60 @@ function setupMediaAndDisplayHandlers() {
   });
 }
 
+function getMemoryPaths() {
+  const userDataDir = app.getPath('userData');
+  return {
+    currentPath: path.join(userDataDir, 'memory.md'),
+    prevPath: path.join(userDataDir, 'memory.prev.md'),
+  };
+}
+
+function stripMemoryHeader(raw) {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+  return raw.replace(/^# v1(?:\r?\n)?/, '');
+}
+
+async function readRawFileOrEmpty(filePath) {
+  try {
+    return await fs.readFile(filePath, 'utf8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return '';
+    }
+    throw err;
+  }
+}
+
+async function writeAtomicFile(filePath, content) {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp`;
+  await fs.writeFile(tmpPath, content, 'utf8');
+  await fs.rename(tmpPath, filePath);
+}
+
+async function getMemoryText() {
+  const { currentPath } = getMemoryPaths();
+  return stripMemoryHeader(await readRawFileOrEmpty(currentPath));
+}
+
+async function getPrevMemoryText() {
+  const { prevPath } = getMemoryPaths();
+  return stripMemoryHeader(await readRawFileOrEmpty(prevPath));
+}
+
+async function setMemoryText(text) {
+  const { currentPath, prevPath } = getMemoryPaths();
+  const prevRaw = await readRawFileOrEmpty(currentPath);
+  if (prevRaw) {
+    await writeAtomicFile(prevPath, prevRaw);
+  }
+  const cleanBody = stripMemoryHeader(typeof text === 'string' ? text : '').replace(/\r\n/g, '\n');
+  const nextRaw = cleanBody.trim() ? `# v1\n${cleanBody}` : '';
+  await writeAtomicFile(currentPath, nextRaw);
+}
+
 function registerIpcHandlers() {
   ipcMain.handle('skillscalar:get-config', () => {
     return getConfig();
@@ -367,6 +422,19 @@ function registerIpcHandlers() {
 
   ipcMain.on('skillscalar:flash-overlay', (_event, box) => {
     flashOverlay(box);
+  });
+
+  ipcMain.handle('skillscalar:get-memory', async () => {
+    return getMemoryText();
+  });
+
+  ipcMain.handle('skillscalar:set-memory', async (_event, text) => {
+    await setMemoryText(text);
+    return true;
+  });
+
+  ipcMain.handle('skillscalar:get-prev-memory', async () => {
+    return getPrevMemoryText();
   });
 
   ipcMain.on('skillscalar:overlay-ready', (event) => {

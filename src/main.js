@@ -11,6 +11,7 @@ import { createWebAudioAdapters } from './adapters/web/audioAdapter.js';
 import { createWebScreenSource } from './adapters/web/screenAdapter.js';
 import { createWebGuideUI } from './adapters/web/guideAdapter.js';
 import { createWebOverlay } from './adapters/web/overlayAdapter.js';
+import { createWebMemory } from './adapters/web/memoryAdapter.js';
 import { createWebTokenClient } from './adapters/web/tokenClient.js';
 import { createWebStorage } from './adapters/web/storageAdapter.js';
 import { checkWebEnvironment, mapWebMediaError } from './adapters/web/envCheck.js';
@@ -19,6 +20,7 @@ import { createDesktopAudioAdapters } from './adapters/desktop/audioAdapter.js';
 import { createDesktopScreenSource } from './adapters/desktop/screenAdapter.js';
 import { createDesktopGuideUI } from './adapters/desktop/guideAdapter.js';
 import { createDesktopOverlay } from './adapters/desktop/overlayAdapter.js';
+import { createDesktopMemory } from './adapters/desktop/memoryAdapter.js';
 import { createDesktopTokenClient } from './adapters/desktop/tokenClient.js';
 import { createDesktopStorage } from './adapters/desktop/storageAdapter.js';
 import { checkDesktopEnvironment, mapDesktopMediaError } from './adapters/desktop/envCheck.js';
@@ -64,6 +66,7 @@ if (isOverlayWindow) {
   const screenSource = isDesktop ? createDesktopScreenSource() : createWebScreenSource();
   const guideUI = isDesktop ? createDesktopGuideUI() : createWebGuideUI();
   const overlay = isDesktop ? createDesktopOverlay() : createWebOverlay();
+  const memory = isDesktop ? createDesktopMemory() : createWebMemory();
   const tokenClient = isDesktop ? createDesktopTokenClient() : createWebTokenClient();
   const storage = isDesktop ? createDesktopStorage() : createWebStorage();
   const checkEnv = isDesktop ? checkDesktopEnvironment : checkWebEnvironment;
@@ -75,6 +78,7 @@ if (isOverlayWindow) {
     screenSource,
     guideUI,
     overlay,
+    memory,
     tokenClient,
     storage,
     mapError,
@@ -93,6 +97,11 @@ if (isOverlayWindow) {
         onManualKeyChange: (val) => {
           state.manualApiKey = val;
         },
+        onTabChange: (tab) => {
+          state.homeTab = tab;
+          render();
+        },
+        onSaveMemory: (text) => controller.saveMemory(text),
       });
     } else if (state.phase === 'active') {
       renderActiveHostView({

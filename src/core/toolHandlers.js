@@ -1,4 +1,5 @@
 import { logSessionEvent } from './sessionState.js';
+import { prepareCompressedMemory, prepareSavedLine } from './memoryPolicy.js';
 
 const MIN_BOX_EXTENT = 10; // ~1% of 0-1000 normalised frame
 
@@ -24,13 +25,45 @@ function normalizeHighlightBox(rawBox) {
   return [ymin, xmin, ymax, xmax];
 }
 
-export function handleTutorToolCall(
+export async function handleTutorToolCall(
   state,
   name,
   args,
-  { onSyncGuide, onBeginTaskCompletion, overlay }
+  { onSyncGuide, onBeginTaskCompletion, overlay, memory }
 ) {
   logSessionEvent(state, `tool:${name}`, args);
+
+  if (name === 'save_memory') {
+    if (!memory) {
+      return { ok: false, reason: 'unavailable', size: 0 };
+    }
+    const current = (await memory.getMemory()) || '';
+    const check = prepareSavedLine(args?.line, current);
+    if (!check.ok) {
+      console.debug('[memory] save_memory rejected:', check.reason);
+      return { ok: false, reason: check.reason, size: check.size };
+    }
+    await memory.setMemory(check.nextBody);
+    state.memoryText = check.nextBody;
+    console.debug('[memory] saved line, size:', check.size);
+    return { ok: true, size: check.size };
+  }
+
+  if (name === 'compress_memory') {
+    if (!memory) {
+      return { ok: false, reason: 'unavailable', size: 0 };
+    }
+    const current = (await memory.getMemory()) || '';
+    const check = prepareCompressedMemory(args?.text, current);
+    if (!check.ok) {
+      console.debug('[memory] compress_memory rejected:', check.reason);
+      return { ok: false, reason: check.reason, size: check.size };
+    }
+    await memory.setMemory(check.nextBody);
+    state.memoryText = check.nextBody;
+    console.debug('[memory] compressed memory, size:', check.size);
+    return { ok: true, size: check.size };
+  }
 
   if (name === 'highlight') {
     const box = normalizeHighlightBox(args?.box);

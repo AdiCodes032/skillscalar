@@ -100,6 +100,38 @@ export const TUTOR_TOOLS = [
           required: ['box'],
         },
       },
+      {
+        name: 'save_memory',
+        behavior: Behavior.NON_BLOCKING,
+        description:
+          'Call silently only after the user says a clear yes to remembering a helpful note. Pass one short English line (max 150 characters, no sensitive info, numbers, links, or emails).',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            line: {
+              type: Type.STRING,
+              description: 'One concise English sentence/note about the user (max 150 characters).',
+            },
+          },
+          required: ['line'],
+        },
+      },
+      {
+        name: 'compress_memory',
+        behavior: Behavior.NON_BLOCKING,
+        description:
+          'Call silently when tidying full memory or removing something the user asked to forget (after their spoken yes). Pass the whole rewritten memory in English (at most 1000 characters, non-empty).',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            text: {
+              type: Type.STRING,
+              description: 'The complete rewritten memory notes in English (1 to 1000 characters).',
+            },
+          },
+          required: ['text'],
+        },
+      },
     ],
   },
 ];

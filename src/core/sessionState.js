@@ -4,6 +4,8 @@ export function createSessionState() {
     serverKeyConfigured: false,
     model: 'gemini-3.8-live',
     manualApiKey: '', // Held in memory only; never persisted.
+    homeTab: 'tutor', // 'tutor' | 'memory'
+    memoryText: '',
     errorBanner: '',
 
     micState: 'idle', // 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking'

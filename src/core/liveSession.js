@@ -19,6 +19,7 @@ export class LiveTutorSession {
   constructor({
     model,
     manualApiKey = '',
+    userNotes = '',
     tokenClient,
     onAudioOut,
     onInterrupted,
@@ -31,6 +32,7 @@ export class LiveTutorSession {
   }) {
     this.model = model || 'gemini-3.8-live';
     this.manualApiKey = manualApiKey.trim();
+    this.userNotes = typeof userNotes === 'string' ? userNotes : '';
     this.tokenClient = tokenClient;
 
     this.onAudioOut = onAudioOut;
@@ -62,7 +64,7 @@ export class LiveTutorSession {
     this.latestResumptionHandle = null;
     this.consecutiveFailures = 0;
 
-    this.systemPrompt = getSystemPrompt();
+    this.systemPrompt = getSystemPrompt(this.userNotes);
     await this._openConnection({ isResume: false });
 
     if (this.session && this.active) {
@@ -242,21 +244,7 @@ export class LiveTutorSession {
     }
 
     if (message.toolCall?.functionCalls?.length) {
-      const responses = [];
-      for (const call of message.toolCall.functionCalls) {
-        this.onToolCall?.(call.name, call.args || {});
-        responses.push({
-          id: call.id,
-          name: call.name,
-          response: { ok: true },
-          scheduling: FunctionResponseScheduling.SILENT,
-        });
-      }
-      try {
-        this.session?.sendToolResponse({ functionResponses: responses });
-      } catch {
-        // Ignore if session already closed.
-      }
+      void this._handleToolCalls(message.toolCall.functionCalls);
     }
 
     const content = message.serverContent;
@@ -295,6 +283,33 @@ export class LiveTutorSession {
       const completedText = this.currentOutputText.trim();
       this.currentOutputText = '';
       this.onTurnComplete?.(completedText);
+    }
+  }
+
+  async _handleToolCalls(calls) {
+    const responses = [];
+    for (const call of calls) {
+      let result;
+      try {
+        result = await this.onToolCall?.(call.name, call.args || {});
+      } catch (err) {
+        console.error(`[LiveTutorSession] Tool ${call.name} failed:`, err);
+        result = { ok: false, reason: 'error' };
+      }
+      if (!this.active) {
+        return;
+      }
+      responses.push({
+        id: call.id,
+        name: call.name,
+        response: result && typeof result === 'object' ? result : { ok: true },
+        scheduling: FunctionResponseScheduling.SILENT,
+      });
+    }
+    try {
+      this.session?.sendToolResponse({ functionResponses: responses });
+    } catch {
+      // Ignore if session already closed.
     }
   }
 
