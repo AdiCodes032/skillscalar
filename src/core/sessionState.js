@@ -13,7 +13,6 @@ export function createSessionState() {
     language: '',
     watchingScreen: false,
     helpReason: null,
-    familyNotified: false,
     recap: null,
     currentStepKey: null,
     highlightTarget: null,

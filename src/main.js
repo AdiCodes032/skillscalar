@@ -54,7 +54,6 @@ if (isOverlayWindow) {
     state: initialState,
     onRepeat: () => api.sendGuideAction('repeat'),
     onStop: () => api.sendGuideAction('stop'),
-    onAskFamily: () => api.sendGuideAction('askFamily'),
   });
 
   api.onGuideState((nextState) => {
@@ -118,7 +117,6 @@ if (isOverlayWindow) {
           guideUI.mountInline(mountEl, state, {
             onRepeat: () => controller.handleRepeat(),
             onStop: () => void controller.stopSession({ nextPhase: 'home' }),
-            onAskFamily: () => controller.handleAskFamily(),
           });
         },
       });

@@ -27,7 +27,6 @@ export function createWebGuideUI() {
           state,
           onRepeat: handlers?.onRepeat,
           onStop: handlers?.onStop,
-          onAskFamily: handlers?.onAskFamily,
         });
       }
     },
@@ -41,7 +40,6 @@ export function createWebGuideUI() {
         state,
         onRepeat: handlers?.onRepeat,
         onStop: handlers?.onStop,
-        onAskFamily: handlers?.onAskFamily,
       });
     },
     setState(state) {

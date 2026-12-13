@@ -7,7 +7,6 @@ function toGuideSnapshot(state) {
     language: state.language,
     watchingScreen: state.watchingScreen,
     helpReason: state.helpReason,
-    familyNotified: state.familyNotified,
   };
 }
 
@@ -33,7 +32,6 @@ export function createDesktopGuideUI() {
       unsubscribeAction = api.onGuideAction((action) => {
         if (action === 'repeat') handlers?.onRepeat?.();
         else if (action === 'stop') handlers?.onStop?.();
-        else if (action === 'askFamily') handlers?.onAskFamily?.();
       });
 
       unsubscribeClosed = api.onGuideClosed(() => {
@@ -51,7 +49,6 @@ export function createDesktopGuideUI() {
         state,
         onRepeat: handlers?.onRepeat,
         onStop: handlers?.onStop,
-        onAskFamily: handlers?.onAskFamily,
       });
     },
     setState(state) {

@@ -2,7 +2,6 @@
  * @typedef {Object} GuideUIHandlers
  * @property {() => void} [onRepeat]
  * @property {() => void} [onStop]
- * @property {() => void} [onAskFamily]
  * @property {() => void} [onDockToMain]
  */
 

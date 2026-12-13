@@ -2,7 +2,7 @@ import { APP_VERSION, EventLogger } from './eventLogger.js';
 import { LiveTutorSession } from './liveSession.js';
 import { DRAW_MS } from './highlightConfig.js';
 import { PROMPT_VERSION } from './promptLoader.js';
-import { createSessionState, logSessionEvent } from './sessionState.js';
+import { createSessionState } from './sessionState.js';
 import { handleTutorToolCall } from './toolHandlers.js';
 
 export class TutorController {
@@ -107,12 +107,6 @@ export class TutorController {
     this.liveSession.sendRepeatRequest();
   }
 
-  handleAskFamily() {
-    this.state.familyNotified = true;
-    logSessionEvent(this.state, 'family_help_demo', { reason: this.state.helpReason });
-    this.syncGuide();
-  }
-
   _scheduleCompletionFinalize(delayMs = 12000) {
     if (this.completionTimer !== null) {
       clearTimeout(this.completionTimer);
@@ -149,7 +143,6 @@ export class TutorController {
     this.state.language = '';
     this.state.watchingScreen = false;
     this.state.helpReason = null;
-    this.state.familyNotified = false;
     this.state.recap = null;
     this.state.currentStepKey = null;
     this.state.highlightTarget = null;
@@ -254,7 +247,6 @@ export class TutorController {
       await this.guideUI.show(this.state, {
         onRepeat: () => this.handleRepeat(),
         onStop: () => void this.stopSession({ nextPhase: 'home' }),
-        onAskFamily: () => this.handleAskFamily(),
         onDockToMain: () => {
           if (this.state.phase === 'active' && !this.isCompleting) {
             this.onRender?.();

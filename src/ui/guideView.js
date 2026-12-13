@@ -55,7 +55,6 @@ export function renderGuideView({
   state,
   onRepeat,
   onStop,
-  onAskFamily,
 }) {
   mountEl.innerHTML = '';
 
@@ -87,18 +86,7 @@ export function renderGuideView({
   helpBox.hidden = true;
 
   const helpMsg = targetDoc.createElement('p');
-  const familyBtn = targetDoc.createElement('button');
-  familyBtn.type = 'button';
-  familyBtn.className = 'btn btn-family';
-  familyBtn.textContent = 'Ask my family';
-  familyBtn.addEventListener('click', () => onAskFamily?.());
-
-  const familySentNote = targetDoc.createElement('div');
-  familySentNote.className = 'family-sent-note';
-  familySentNote.textContent = 'Message sent to your family (demo)';
-  familySentNote.hidden = true;
-
-  helpBox.append(helpMsg, familyBtn, familySentNote);
+  helpBox.append(helpMsg);
 
   // Main stage: 120px+ Mic Orb + 32px+ instruction caption
   const stage = targetDoc.createElement('div');
@@ -158,22 +146,14 @@ export function renderGuideView({
       if (isSensitive) {
         helpMsg.textContent =
           'Private info on screen (password, OTP, or card details). Never share this with anyone. Hide or finish this step privately first.';
-        familyBtn.hidden = true;
-        familySentNote.hidden = true;
       } else if (nextState.helpReason === 'unsafe_task') {
         helpMsg.textContent =
           'Warning: This task may be unsafe or a scam. Please stop and check with your family before paying or sharing codes.';
-        familyBtn.hidden = Boolean(nextState.familyNotified);
-        familySentNote.hidden = !nextState.familyNotified;
       } else if (nextState.helpReason === 'unreadable_screen') {
         helpMsg.textContent =
           'The screen text looks too small or blurry. Try making the window larger, or ask your family for help.';
-        familyBtn.hidden = Boolean(nextState.familyNotified);
-        familySentNote.hidden = !nextState.familyNotified;
       } else {
         helpMsg.textContent = 'Need a hand with this step?';
-        familyBtn.hidden = Boolean(nextState.familyNotified);
-        familySentNote.hidden = !nextState.familyNotified;
       }
     }
   }

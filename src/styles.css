@@ -791,18 +791,6 @@ a:focus-visible,
   background: #881337;
 }
 
-.btn-family {
-  width: 100%;
-  background: var(--accent);
-  color: #ffffff;
-  font-size: 20px;
-  min-height: 58px;
-}
-
-.btn-family:hover:not(:disabled) {
-  background: #9a3412;
-}
-
 /* Central 160px Mic Orb Button */
 .mic-button {
   width: 160px;
@@ -1048,17 +1036,6 @@ a:focus-visible,
   font-size: 17px;
   font-weight: 700;
   line-height: 1.45;
-}
-
-.family-sent-note {
-  background: var(--success-bg);
-  border: 1px solid var(--success-border);
-  color: var(--success-fg);
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: center;
 }
 
 .recap-card {

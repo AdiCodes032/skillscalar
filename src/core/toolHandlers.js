@@ -129,7 +129,6 @@ export async function handleTutorToolCall(
       (state.helpReason === 'stuck' || state.helpReason === 'unreadable_screen')
     ) {
       state.helpReason = null;
-      state.familyNotified = false;
     }
     onSyncGuide?.();
     return;
@@ -137,7 +136,6 @@ export async function handleTutorToolCall(
 
   if (name === 'request_help') {
     state.helpReason = args.reason || 'stuck';
-    state.familyNotified = false;
     onSyncGuide?.();
     return;
   }
