@@ -1,3 +1,5 @@
+import { computeUsageCost } from './costCalculator.js';
+
 export function formatDuration(ms) {
   if (!Number.isFinite(ms) || ms < 0) {
     return '0s';
@@ -66,11 +68,35 @@ export function summarizeSession(sessionId, events = []) {
   let goal = 'no task completed';
   let hasCompletedTask = false;
   let language = typeof startEvent?.language === 'string' ? startEvent.language : '';
+  let model = typeof startEvent?.model === 'string' ? startEvent.model : '';
   let reconnectCount = 0;
   let errorCount = 0;
+  let totalCostUsd = 0;
+  let hasUnclassified = false;
+  const latencies = [];
+  const turnIdsWithEvents = new Set();
+  const turnIdsWithUsage = new Set();
 
   for (const ev of list) {
     if (!ev) continue;
+    if (ev.turnId && TIMELINE_TYPES.has(ev.type) && ev.type !== 'error' && ev.type !== 'reconnect') {
+      turnIdsWithEvents.add(ev.turnId);
+    }
+    if (ev.type === 'usage' && ev.usageMetadata) {
+      if (ev.turnId) {
+        turnIdsWithUsage.add(ev.turnId);
+      }
+      const derived = computeUsageCost(ev.usageMetadata, model);
+      if (derived) {
+        totalCostUsd += derived.costUsd;
+        if (derived.hasUnclassified) {
+          hasUnclassified = true;
+        }
+      }
+    }
+    if (ev.type === 'latency' && Number.isFinite(ev.ms)) {
+      latencies.push(ev.ms);
+    }
     if (ev.type === 'tool_call' && ev.name === 'complete_task') {
       hasCompletedTask = true;
       if (typeof ev.args?.goal === 'string' && ev.args.goal.trim()) {
@@ -88,6 +114,26 @@ export function summarizeSession(sessionId, events = []) {
     }
   }
 
+  let droppedTurnCount = 0;
+  for (const tid of turnIdsWithEvents) {
+    if (!turnIdsWithUsage.has(tid)) {
+      droppedTurnCount += 1;
+    }
+  }
+
+  const durationMinutes = durationMs / 60000;
+  const costPerMinuteUsd = durationMinutes > 0 ? totalCostUsd / durationMinutes : 0;
+
+  let medianLatencyMs = null;
+  let maxLatencyMs = null;
+  if (latencies.length > 0) {
+    const sorted = [...latencies].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    medianLatencyMs =
+      sorted.length % 2 === 0 ? Math.round((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
+    maxLatencyMs = sorted[sorted.length - 1];
+  }
+
   let outcome = 'stopped';
   if (hasCompletedTask) {
     outcome = 'completed';
@@ -97,14 +143,23 @@ export function summarizeSession(sessionId, events = []) {
 
   return {
     sessionId,
+    model,
     startedAt,
     dateTimeLabel: formatDateTime(startedAt),
+    durationMs,
     durationLabel: formatDuration(durationMs),
     goal,
     outcome,
     language: language || '—',
     reconnectCount,
     errorCount,
+    totalCostUsd,
+    costPerMinuteUsd,
+    hasUnclassified,
+    droppedTurnCount,
+    latencies,
+    medianLatencyMs,
+    maxLatencyMs,
     eventCount: list.length,
   };
 }
@@ -119,17 +174,70 @@ const TIMELINE_TYPES = new Set([
   'reconnect',
 ]);
 
+export function buildTurnCostMap(events = []) {
+  const startEvent = events.find((e) => e?.type === 'session_start') || null;
+  const modelId = typeof startEvent?.model === 'string' ? startEvent.model : '';
+  const map = new Map();
+
+  for (const ev of events) {
+    if (!ev || ev.type !== 'usage' || !ev.usageMetadata) continue;
+    const tid = ev.turnId || '__session__';
+    const derived = computeUsageCost(ev.usageMetadata, modelId);
+    if (!derived) continue;
+    const prev = map.get(tid) || { costUsd: 0, hasUnclassified: false, unclassifiedTokens: 0 };
+    map.set(tid, {
+      costUsd: prev.costUsd + derived.costUsd,
+      hasUnclassified: prev.hasUnclassified || derived.hasUnclassified,
+      unclassifiedTokens: prev.unclassifiedTokens + derived.unclassifiedTokens,
+    });
+  }
+
+  return map;
+}
+
 export function buildTimelineEntries(events = []) {
+  const turnCosts = buildTurnCostMap(events);
+  const accountedTurns = new Set();
+  let runningTotalUsd = 0;
+
   const entries = [];
   for (const ev of events) {
     if (!ev || !TIMELINE_TYPES.has(ev.type)) {
       continue;
     }
+
+    const turnId = ev.turnId || null;
+    let costMeta = null;
+    if (turnId && ev.type !== 'error' && ev.type !== 'reconnect') {
+      const tc = turnCosts.get(turnId);
+      if (tc) {
+        if (!accountedTurns.has(turnId)) {
+          accountedTurns.add(turnId);
+          runningTotalUsd += tc.costUsd;
+        }
+        costMeta = {
+          turnId,
+          estimated: false,
+          costUsd: tc.costUsd,
+          hasUnclassified: tc.hasUnclassified,
+          runningTotalUsd,
+        };
+      } else {
+        costMeta = {
+          turnId,
+          estimated: true,
+          costUsd: null,
+          hasUnclassified: false,
+          runningTotalUsd,
+        };
+      }
+    }
+
     const timeLabel = formatTimeOnly(ev.ts);
     if (ev.type === 'user_text') {
-      entries.push({ kind: 'user', badge: 'User', timeLabel, body: ev.text || '' });
+      entries.push({ kind: 'user', badge: 'User', timeLabel, body: ev.text || '', costMeta });
     } else if (ev.type === 'model_text') {
-      entries.push({ kind: 'model', badge: 'Tutor', timeLabel, body: ev.text || '' });
+      entries.push({ kind: 'model', badge: 'Tutor', timeLabel, body: ev.text || '', costMeta });
     } else if (ev.type === 'tool_call') {
       let argsStr = '';
       try {
@@ -142,6 +250,7 @@ export function buildTimelineEntries(events = []) {
         badge: `Tool: ${ev.name || 'unknown'}`,
         timeLabel,
         body: argsStr,
+        costMeta,
       });
     } else if (ev.type === 'highlight') {
       const boxStr = Array.isArray(ev.box) ? `[${ev.box.join(', ')}]` : '[]';
@@ -150,6 +259,7 @@ export function buildTimelineEntries(events = []) {
         badge: ev.corrected ? 'Highlight (corrected)' : 'Highlight',
         timeLabel,
         body: `box: ${boxStr}`,
+        costMeta,
       });
     } else if (ev.type === 'memory_saved') {
       const detail = ev.line
@@ -160,6 +270,7 @@ export function buildTimelineEntries(events = []) {
         badge: 'Memory saved',
         timeLabel,
         body: detail,
+        costMeta,
       });
     } else if (ev.type === 'error') {
       const msg = ev.message || ev.reason || 'Unknown error';
@@ -169,6 +280,7 @@ export function buildTimelineEntries(events = []) {
         badge: 'Error',
         timeLabel,
         body: detail,
+        costMeta: null,
       });
     } else if (ev.type === 'reconnect') {
       const detail = `Attempt ${ev.attempt ?? 1}${ev.preferResume ? ' (resuming)' : ''}`;
@@ -177,8 +289,60 @@ export function buildTimelineEntries(events = []) {
         badge: 'Reconnect',
         timeLabel,
         body: detail,
+        costMeta: null,
       });
     }
   }
   return entries;
+}
+
+function escapeCsvCell(value) {
+  const str = value === null || value === undefined ? '' : String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildSessionsCsv(sessionRecords = []) {
+  const headers = [
+    'sessionId',
+    'startedAt',
+    'durationSec',
+    'goal',
+    'outcome',
+    'language',
+    'reconnectCount',
+    'errorCount',
+    'totalCostUsd',
+    'costPerMinuteUsd',
+    'medianLatencyMs',
+    'maxLatencyMs',
+    'droppedTurnCount',
+  ];
+  const rows = [headers.join(',')];
+  for (const rec of sessionRecords) {
+    const s = rec?.summary || rec;
+    if (!s) continue;
+    rows.push(
+      [
+        s.sessionId,
+        s.startedAt,
+        Math.round((s.durationMs || 0) / 1000),
+        s.goal,
+        s.outcome,
+        s.language,
+        s.reconnectCount ?? 0,
+        s.errorCount ?? 0,
+        Number(s.totalCostUsd || 0).toFixed(6),
+        Number(s.costPerMinuteUsd || 0).toFixed(6),
+        s.medianLatencyMs ?? '',
+        s.maxLatencyMs ?? '',
+        s.droppedTurnCount ?? 0,
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+  }
+  return rows.join('\n');
 }
