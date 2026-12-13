@@ -30,7 +30,7 @@ export async function handleTutorToolCall(
   state,
   name,
   args,
-  { onSyncGuide, onBeginTaskCompletion, onHighlightDrawn, overlay, memory }
+  { onSyncGuide, onBeginTaskCompletion, onHighlightDrawn, overlay, memory, eventLogger }
 ) {
   logSessionEvent(state, `tool:${name}`, args);
 
@@ -46,6 +46,12 @@ export async function handleTutorToolCall(
     }
     await memory.setMemory(check.nextBody);
     state.memoryText = check.nextBody;
+    eventLogger?.emit('memory_saved', {
+      action: 'save',
+      line: args?.line || '',
+      size: check.size,
+      turnId: eventLogger.getCurrentTurnId(),
+    });
     console.debug('[memory] saved line, size:', check.size);
     return { ok: true, size: check.size };
   }
@@ -62,6 +68,11 @@ export async function handleTutorToolCall(
     }
     await memory.setMemory(check.nextBody);
     state.memoryText = check.nextBody;
+    eventLogger?.emit('memory_saved', {
+      action: 'compress',
+      size: check.size,
+      turnId: eventLogger.getCurrentTurnId(),
+    });
     console.debug('[memory] compressed memory, size:', check.size);
     return { ok: true, size: check.size };
   }
@@ -92,6 +103,11 @@ export async function handleTutorToolCall(
     }
 
     overlay?.flash(box);
+    eventLogger?.emit('highlight', {
+      box,
+      corrected: state.highlightTarget.corrections > 0,
+      turnId: eventLogger.getCurrentTurnId(),
+    });
     onHighlightDrawn?.();
     return;
   }

@@ -14,6 +14,7 @@ import { createWebOverlay } from './adapters/web/overlayAdapter.js';
 import { createWebMemory } from './adapters/web/memoryAdapter.js';
 import { createWebTokenClient } from './adapters/web/tokenClient.js';
 import { createWebStorage } from './adapters/web/storageAdapter.js';
+import { createWebLogSink } from './adapters/web/logSinkAdapter.js';
 import { checkWebEnvironment, mapWebMediaError } from './adapters/web/envCheck.js';
 
 import { createDesktopAudioAdapters } from './adapters/desktop/audioAdapter.js';
@@ -23,6 +24,7 @@ import { createDesktopOverlay } from './adapters/desktop/overlayAdapter.js';
 import { createDesktopMemory } from './adapters/desktop/memoryAdapter.js';
 import { createDesktopTokenClient } from './adapters/desktop/tokenClient.js';
 import { createDesktopStorage } from './adapters/desktop/storageAdapter.js';
+import { createDesktopLogSink } from './adapters/desktop/logSinkAdapter.js';
 import { checkDesktopEnvironment, mapDesktopMediaError } from './adapters/desktop/envCheck.js';
 
 const appEl = document.getElementById('app');
@@ -69,6 +71,7 @@ if (isOverlayWindow) {
   const memory = isDesktop ? createDesktopMemory() : createWebMemory();
   const tokenClient = isDesktop ? createDesktopTokenClient() : createWebTokenClient();
   const storage = isDesktop ? createDesktopStorage() : createWebStorage();
+  const logSink = isDesktop ? createDesktopLogSink() : createWebLogSink();
   const checkEnv = isDesktop ? checkDesktopEnvironment : checkWebEnvironment;
   const mapError = isDesktop ? mapDesktopMediaError : mapWebMediaError;
 
@@ -81,6 +84,7 @@ if (isOverlayWindow) {
     memory,
     tokenClient,
     storage,
+    logSink,
     mapError,
     onRender: render,
   });

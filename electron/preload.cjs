@@ -45,4 +45,10 @@ contextBridge.exposeInMainWorld('skillscalarDesktop', {
   getMemory: () => ipcRenderer.invoke('skillscalar:get-memory'),
   setMemory: (text) => ipcRenderer.invoke('skillscalar:set-memory', text),
   getPrevMemory: () => ipcRenderer.invoke('skillscalar:get-prev-memory'),
+
+  logEmit: (event) => ipcRenderer.send('skillscalar:log-emit', event),
+  logListSessions: () => ipcRenderer.invoke('skillscalar:log-list-sessions'),
+  logGetSession: (id) => ipcRenderer.invoke('skillscalar:log-get-session', id),
+  logDeleteSession: (id) => ipcRenderer.invoke('skillscalar:log-delete-session', id),
+  logDeleteAll: () => ipcRenderer.invoke('skillscalar:log-delete-all'),
 });

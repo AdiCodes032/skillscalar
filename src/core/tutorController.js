@@ -1,5 +1,7 @@
+import { APP_VERSION, EventLogger } from './eventLogger.js';
 import { LiveTutorSession } from './liveSession.js';
 import { DRAW_MS } from './highlightConfig.js';
+import { PROMPT_VERSION } from './promptLoader.js';
 import { createSessionState, logSessionEvent } from './sessionState.js';
 import { handleTutorToolCall } from './toolHandlers.js';
 
@@ -14,6 +16,7 @@ export class TutorController {
    * @param {import('../ports/memory.js').MemoryPort} [deps.memory]
    * @param {import('../ports/tokenClient.js').TokenClient} deps.tokenClient
    * @param {import('../ports/storage.js').Storage} [deps.storage]
+   * @param {import('../ports/logSink.js').LogSink} [deps.logSink]
    * @param {(err: any, kind: 'audio'|'mic'|'screen') => string} [deps.mapError]
    * @param {() => void} [deps.onRender]
    */
@@ -26,6 +29,7 @@ export class TutorController {
     memory,
     tokenClient,
     storage,
+    logSink,
     mapError,
     onRender,
   }) {
@@ -37,11 +41,14 @@ export class TutorController {
     this.memory = memory;
     this.tokenClient = tokenClient;
     this.storage = storage;
+    this.logSink = logSink || null;
     this.mapError = mapError || ((err, kind) => err?.message || `Could not start ${kind}. Please try again.`);
     this.onRender = onRender;
 
     this.state = createSessionState();
     this.liveSession = null;
+    this.eventLogger = null;
+    this.lastSpeechEndAt = null;
     this.completionTimer = null;
     this.highlightFrameTimer = null;
     this.isCompleting = false;
@@ -112,7 +119,7 @@ export class TutorController {
     }
     this.completionTimer = setTimeout(() => {
       this.completionTimer = null;
-      void this.stopSession({ nextPhase: 'recap' });
+      void this.stopSession({ nextPhase: 'recap', reason: 'idle' });
     }, delayMs);
   }
 
@@ -148,6 +155,16 @@ export class TutorController {
     this.state.highlightTarget = null;
     this.state.sessionLog = [];
     this.isCompleting = false;
+    this.lastSpeechEndAt = null;
+
+    this.eventLogger = new EventLogger({ logSink: this.logSink });
+    this.eventLogger.emit('session_start', {
+      model: this.state.model,
+      promptVersion: PROMPT_VERSION,
+      appVersion: APP_VERSION,
+      language: typeof navigator !== 'undefined' ? navigator.language || '' : '',
+    });
+    this.eventLogger.startStatsTimer();
 
     this.audioOut.setCallbacks?.({
       onPlaybackChange: (playing) => {
@@ -176,7 +193,8 @@ export class TutorController {
       await this.audioOut.init?.();
     } catch (err) {
       this.state.errorBanner = this.mapError(err, 'audio');
-      await this.stopSession({ nextPhase: 'home', preserveError: true });
+      this.eventLogger?.emit('error', { message: this.state.errorBanner });
+      await this.stopSession({ nextPhase: 'home', preserveError: true, reason: 'error' });
       return;
     }
 
@@ -187,6 +205,7 @@ export class TutorController {
           this.liveSession?.sendAudioChunk(base64Pcm16);
         },
         onLocalSpeechStart: () => {
+          this.lastSpeechEndAt = null;
           if (this.isCompleting && this.completionTimer !== null) {
             clearTimeout(this.completionTimer);
             this.completionTimer = null;
@@ -197,6 +216,7 @@ export class TutorController {
           }
         },
         onLocalSpeechEnd: () => {
+          this.lastSpeechEndAt = performance.now();
           if (this.state.phase === 'active' && !this.audioOut.isPlaying()) {
             this.audioOut.playThinkingChime?.();
             this.state.micState = 'thinking';
@@ -206,7 +226,8 @@ export class TutorController {
       });
     } catch (err) {
       this.state.errorBanner = this.mapError(err, 'mic');
-      await this.stopSession({ nextPhase: 'home', preserveError: true });
+      this.eventLogger?.emit('error', { message: this.state.errorBanner });
+      await this.stopSession({ nextPhase: 'home', preserveError: true, reason: 'error' });
       return;
     }
 
@@ -214,7 +235,7 @@ export class TutorController {
     const onStreamEnded = () => {
       if (this.state.phase === 'active' && !this.isCompleting) {
         this.state.errorBanner = 'Screen sharing ended. Click Start when you want to continue.';
-        void this.stopSession({ nextPhase: 'home', preserveError: true });
+        void this.stopSession({ nextPhase: 'home', preserveError: true, reason: 'stop' });
       }
     };
 
@@ -223,7 +244,8 @@ export class TutorController {
       this.state.watchingScreen = true;
     } catch (err) {
       this.state.errorBanner = this.mapError(err, 'screen');
-      await this.stopSession({ nextPhase: 'home', preserveError: true });
+      this.eventLogger?.emit('error', { message: this.state.errorBanner });
+      await this.stopSession({ nextPhase: 'home', preserveError: true, reason: 'error' });
       return;
     }
 
@@ -259,10 +281,21 @@ export class TutorController {
       manualApiKey: this.state.manualApiKey,
       userNotes,
       tokenClient: this.tokenClient,
+      eventLogger: this.eventLogger,
       onAudioOut: (base64Pcm24k) => {
+        if (this.lastSpeechEndAt !== null) {
+          const ms = Math.max(0, Math.round(performance.now() - this.lastSpeechEndAt));
+          this.lastSpeechEndAt = null;
+          this.eventLogger?.markTurnActivity();
+          this.eventLogger?.emit('latency', {
+            ms,
+            turnId: this.eventLogger.getCurrentTurnId(),
+          });
+        }
         this.audioOut.enqueue(base64Pcm24k);
       },
       onInterrupted: () => {
+        this.lastSpeechEndAt = null;
         this.audioOut.flush();
         if (this.state.phase === 'active') {
           this.state.micState = 'listening';
@@ -288,6 +321,7 @@ export class TutorController {
           onHighlightDrawn: () => this._scheduleHighlightFrame(),
           overlay: this.overlay,
           memory: this.memory,
+          eventLogger: this.eventLogger,
         });
       },
       onStatusChange: (status) => {
@@ -303,7 +337,7 @@ export class TutorController {
       },
       onError: (err) => {
         this.state.errorBanner = err?.message || 'The tutor connection closed unexpectedly.';
-        void this.stopSession({ nextPhase: 'home', preserveError: true });
+        void this.stopSession({ nextPhase: 'home', preserveError: true, reason: 'error' });
       },
     });
 
@@ -324,7 +358,8 @@ export class TutorController {
       }
     } catch (err) {
       this.state.errorBanner = err?.message || 'Failed to connect to Gemini Live.';
-      await this.stopSession({ nextPhase: 'home', preserveError: true });
+      this.eventLogger?.emit('error', { message: this.state.errorBanner });
+      await this.stopSession({ nextPhase: 'home', preserveError: true, reason: 'error' });
     }
   }
 
@@ -340,7 +375,7 @@ export class TutorController {
     }, DRAW_MS + 150);
   }
 
-  async stopSession({ nextPhase = 'home', preserveError = false } = {}) {
+  async stopSession({ nextPhase = 'home', preserveError = false, reason = 'stop' } = {}) {
     if (this.completionTimer !== null) {
       clearTimeout(this.completionTimer);
       this.completionTimer = null;
@@ -350,6 +385,7 @@ export class TutorController {
       this.highlightFrameTimer = null;
     }
     this.isCompleting = false;
+    this.lastSpeechEndAt = null;
 
     if (!preserveError) {
       this.state.errorBanner = '';
@@ -358,6 +394,15 @@ export class TutorController {
     const currentLive = this.liveSession;
     this.liveSession = null;
     currentLive?.close();
+
+    if (this.eventLogger) {
+      const logger = this.eventLogger;
+      this.eventLogger = null;
+      logger.stopStatsTimer();
+      logger.flushTurn();
+      logger.emitStats();
+      logger.emit('session_end', { reason });
+    }
 
     this.screenSource.stop();
     await this.audioIn.stop();

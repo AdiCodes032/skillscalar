@@ -21,6 +21,7 @@ export class LiveTutorSession {
     manualApiKey = '',
     userNotes = '',
     tokenClient,
+    eventLogger = null,
     onAudioOut,
     onInterrupted,
     onOutputTranscript,
@@ -34,6 +35,7 @@ export class LiveTutorSession {
     this.manualApiKey = manualApiKey.trim();
     this.userNotes = typeof userNotes === 'string' ? userNotes : '';
     this.tokenClient = tokenClient;
+    this.eventLogger = eventLogger;
 
     this.onAudioOut = onAudioOut;
     this.onInterrupted = onInterrupted;
@@ -153,6 +155,7 @@ export class LiveTutorSession {
           }
           const msg = err?.message || 'Live connection error';
           console.error('[LiveTutorSession] WebSocket error:', msg);
+          this.eventLogger?.emit('error', { message: msg });
         },
         onclose: (event) => {
           if (!this.active || this.userStopped) {
@@ -162,6 +165,7 @@ export class LiveTutorSession {
           if (this.session && session !== this.session) {
             return;
           }
+          this.eventLogger?.flushTurn();
           this._handleUnexpectedClose(event, setupCompleted);
         },
       },
@@ -205,6 +209,7 @@ export class LiveTutorSession {
           mimeType: 'audio/pcm;rate=16000',
         },
       });
+      this.eventLogger?.recordAudioChunk();
     } catch {
       // Ignore send attempts during socket teardown/reconnect.
     }
@@ -221,6 +226,7 @@ export class LiveTutorSession {
           mimeType: 'image/jpeg',
         },
       });
+      this.eventLogger?.recordFrameSent();
     } catch {
       // Ignore send attempts during socket teardown/reconnect.
     }
@@ -239,8 +245,19 @@ export class LiveTutorSession {
     }
 
     if (message.goAway) {
+      this.eventLogger?.emit('goaway', { timeLeft: message.goAway.timeLeft ?? null });
+      this.eventLogger?.flushTurn();
       void this._reconnect({ preferResume: Boolean(this.latestResumptionHandle) });
       return;
+    }
+
+    if (message.usageMetadata) {
+      const turnId = this.eventLogger?.getCurrentTurnId();
+      this.eventLogger?.markTurnActivity();
+      this.eventLogger?.emit('usage', {
+        usageMetadata: message.usageMetadata,
+        turnId,
+      });
     }
 
     if (message.toolCall?.functionCalls?.length) {
@@ -258,10 +275,12 @@ export class LiveTutorSession {
     }
 
     if (content.inputTranscription?.text) {
+      this.eventLogger?.bufferUserText(content.inputTranscription.text);
       this.onInputTranscript?.(content.inputTranscription.text, Boolean(content.inputTranscription.finished));
     }
 
     if (content.outputTranscription?.text) {
+      this.eventLogger?.bufferModelText(content.outputTranscription.text);
       this.currentOutputText += content.outputTranscription.text;
       this.onOutputTranscript?.(
         this.currentOutputText.trim(),
@@ -280,6 +299,7 @@ export class LiveTutorSession {
     }
 
     if (content.turnComplete) {
+      this.eventLogger?.flushTurn();
       const completedText = this.currentOutputText.trim();
       this.currentOutputText = '';
       this.onTurnComplete?.(completedText);
@@ -289,6 +309,14 @@ export class LiveTutorSession {
   async _handleToolCalls(calls) {
     const responses = [];
     for (const call of calls) {
+      const turnId = this.eventLogger?.getCurrentTurnId();
+      this.eventLogger?.markTurnActivity();
+      this.eventLogger?.emit('tool_call', {
+        name: call.name,
+        args: call.args || {},
+        turnId,
+      });
+
       let result;
       try {
         result = await this.onToolCall?.(call.name, call.args || {});
@@ -299,10 +327,16 @@ export class LiveTutorSession {
       if (!this.active) {
         return;
       }
+      const normalizedResult = result && typeof result === 'object' ? result : { ok: true };
+      this.eventLogger?.emit('tool_result', {
+        name: call.name,
+        result: normalizedResult,
+        turnId,
+      });
       responses.push({
         id: call.id,
         name: call.name,
-        response: result && typeof result === 'object' ? result : { ok: true },
+        response: normalizedResult,
         scheduling: FunctionResponseScheduling.SILENT,
       });
     }
@@ -319,6 +353,12 @@ export class LiveTutorSession {
     }
 
     const closeCode = event?.code;
+    this.eventLogger?.emit('error', {
+      code: closeCode ?? null,
+      reason: event?.reason || '',
+      message: event?.reason || `WebSocket closed (code ${closeCode ?? 'unknown'})`,
+    });
+
     // Auth / bad request errors should surface immediately instead of retrying endlessly.
     if (!setupCompleted && (closeCode === 1008 || closeCode === 4001 || closeCode === 4003)) {
       this.active = false;
@@ -348,9 +388,16 @@ export class LiveTutorSession {
     if (this.consecutiveFailures > 3) {
       this.reconnecting = false;
       this.active = false;
-      this.onError?.(new Error('Lost connection to Gemini Live after multiple retries.'));
+      const err = new Error('Lost connection to Gemini Live after multiple retries.');
+      this.eventLogger?.emit('error', { message: err.message });
+      this.onError?.(err);
       return;
     }
+
+    this.eventLogger?.emit('reconnect', {
+      preferResume: Boolean(preferResume && this.latestResumptionHandle),
+      attempt: this.consecutiveFailures,
+    });
 
     const oldSession = this.session;
     this.session = null;
@@ -382,7 +429,9 @@ export class LiveTutorSession {
     } catch (err) {
       this.reconnecting = false;
       this.active = false;
-      this.onError?.(err instanceof Error ? err : new Error('Failed to reconnect Live session'));
+      const errorObj = err instanceof Error ? err : new Error('Failed to reconnect Live session');
+      this.eventLogger?.emit('error', { message: errorObj.message });
+      this.onError?.(errorObj);
     }
   }
 
@@ -393,6 +442,7 @@ export class LiveTutorSession {
     this.latestResumptionHandle = null;
     this.activeToken = null;
     this.currentOutputText = '';
+    this.eventLogger?.flushTurn();
 
     if (this.session) {
       try {

@@ -358,6 +358,156 @@ async function setMemoryText(text) {
   await writeAtomicFile(currentPath, nextRaw);
 }
 
+let logWriteQueue = Promise.resolve();
+
+function getLogsDir() {
+  return path.join(app.getPath('userData'), 'logs');
+}
+
+function sanitizeSessionId(sessionId) {
+  const safe = String(sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return safe || 'unknown';
+}
+
+function getSessionLogPath(sessionId) {
+  return path.join(getLogsDir(), `${sanitizeSessionId(sessionId)}.jsonl`);
+}
+
+function enqueueLogWrite(fn) {
+  logWriteQueue = logWriteQueue.then(fn).catch((err) => {
+    console.error('[electron] Log write error:', err);
+  });
+  return logWriteQueue;
+}
+
+function appendLogEvent(event) {
+  if (!event || typeof event !== 'object' || !event.sessionId) {
+    return;
+  }
+  enqueueLogWrite(async () => {
+    const logsDir = getLogsDir();
+    await fs.mkdir(logsDir, { recursive: true });
+    const filePath = getSessionLogPath(event.sessionId);
+    await fs.appendFile(filePath, `${JSON.stringify(event)}\n`, 'utf8');
+  });
+}
+
+async function listLogSessions() {
+  await logWriteQueue;
+  const logsDir = getLogsDir();
+  let entries;
+  try {
+    entries = await fs.readdir(logsDir, { withFileTypes: true });
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return [];
+    }
+    throw err;
+  }
+
+  const summaries = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith('.jsonl')) {
+      continue;
+    }
+    const filePath = path.join(logsDir, entry.name);
+    const sessionId = entry.name.slice(0, -'.jsonl'.length);
+    try {
+      const raw = await fs.readFile(filePath, 'utf8');
+      const lines = raw.split(/\r?\n/).filter(Boolean);
+      let startedAt = '';
+      let updatedAt = '';
+      if (lines.length > 0) {
+        try {
+          startedAt = JSON.parse(lines[0])?.ts || '';
+        } catch {
+          // Ignore malformed line
+        }
+        try {
+          updatedAt = JSON.parse(lines[lines.length - 1])?.ts || startedAt;
+        } catch {
+          updatedAt = startedAt;
+        }
+      }
+      summaries.push({
+        sessionId,
+        startedAt,
+        updatedAt,
+        eventCount: lines.length,
+      });
+    } catch (err) {
+      console.error('[electron] Failed to read log summary:', filePath, err);
+    }
+  }
+
+  return summaries.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+}
+
+async function getLogSession(sessionId) {
+  await logWriteQueue;
+  if (!sessionId) {
+    return [];
+  }
+  const filePath = getSessionLogPath(sessionId);
+  const raw = await readRawFileOrEmpty(filePath);
+  if (!raw) {
+    return [];
+  }
+  const events = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) {
+      continue;
+    }
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // Ignore malformed JSONL line
+    }
+  }
+  return events;
+}
+
+async function deleteLogSession(sessionId) {
+  await logWriteQueue;
+  if (!sessionId) {
+    return;
+  }
+  const filePath = getSessionLogPath(sessionId);
+  try {
+    await fs.unlink(filePath);
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      throw err;
+    }
+  }
+}
+
+async function deleteAllLogSessions() {
+  await logWriteQueue;
+  const logsDir = getLogsDir();
+  let entries;
+  try {
+    entries = await fs.readdir(logsDir, { withFileTypes: true });
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return;
+    }
+    throw err;
+  }
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith('.jsonl')) {
+      continue;
+    }
+    try {
+      await fs.unlink(path.join(logsDir, entry.name));
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') {
+        console.error('[electron] Failed to delete log file:', entry.name, err);
+      }
+    }
+  }
+}
+
 function registerIpcHandlers() {
   ipcMain.handle('skillscalar:get-config', () => {
     return getConfig();
@@ -436,6 +586,46 @@ function registerIpcHandlers() {
 
   ipcMain.handle('skillscalar:get-prev-memory', async () => {
     return getPrevMemoryText();
+  });
+
+  ipcMain.on('skillscalar:log-emit', (_event, logEvent) => {
+    appendLogEvent(logEvent);
+  });
+
+  ipcMain.handle('skillscalar:log-list-sessions', async () => {
+    try {
+      return await listLogSessions();
+    } catch (err) {
+      console.error('[electron] Failed to list log sessions:', err);
+      return [];
+    }
+  });
+
+  ipcMain.handle('skillscalar:log-get-session', async (_event, sessionId) => {
+    try {
+      return await getLogSession(sessionId);
+    } catch (err) {
+      console.error('[electron] Failed to get log session:', err);
+      return [];
+    }
+  });
+
+  ipcMain.handle('skillscalar:log-delete-session', async (_event, sessionId) => {
+    try {
+      await deleteLogSession(sessionId);
+    } catch (err) {
+      console.error('[electron] Failed to delete log session:', err);
+    }
+    return true;
+  });
+
+  ipcMain.handle('skillscalar:log-delete-all', async () => {
+    try {
+      await deleteAllLogSessions();
+    } catch (err) {
+      console.error('[electron] Failed to delete all log sessions:', err);
+    }
+    return true;
   });
 
   ipcMain.on('skillscalar:overlay-ready', (event) => {
