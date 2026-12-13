@@ -2,25 +2,7 @@ import { formatUsd } from '../core/costCalculator.js';
 import { buildSessionsCsv, buildTimelineEntries, summarizeSession } from '../core/logSummary.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const RETENTION_KEY = 'skillscalar:logs:retention30';
 const MAX_RETAINED_SESSIONS = 30;
-
-function readRetentionSetting() {
-  try {
-    const val = window.localStorage.getItem(RETENTION_KEY);
-    return val === null ? true : val === 'true';
-  } catch {
-    return true;
-  }
-}
-
-function writeRetentionSetting(enabled) {
-  try {
-    window.localStorage.setItem(RETENTION_KEY, enabled ? 'true' : 'false');
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 function triggerDownload(doc, filename, content, mimeType) {
   const blob = new Blob([content], { type: mimeType });
@@ -69,12 +51,13 @@ function createBarChartCard(doc, { title, subtitle, series, items, formatValue }
     chartCard.appendChild(legend);
   }
 
-  const width = 320;
-  const height = 110;
-  const padX = 8;
+  const width = 340;
+  const height = 136;
+  const padLeft = 54;
+  const padRight = 10;
   const padTop = 10;
-  const padBottom = 14;
-  const plotW = width - padX * 2;
+  const padBottom = 26;
+  const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
   const svg = doc.createElementNS(SVG_NS, 'svg');
@@ -83,9 +66,18 @@ function createBarChartCard(doc, { title, subtitle, series, items, formatValue }
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', title);
 
+  const yAxis = doc.createElementNS(SVG_NS, 'line');
+  yAxis.setAttribute('x1', String(padLeft));
+  yAxis.setAttribute('x2', String(padLeft));
+  yAxis.setAttribute('y1', String(padTop));
+  yAxis.setAttribute('y2', String(padTop + plotH));
+  yAxis.setAttribute('stroke', '#dccfbc');
+  yAxis.setAttribute('stroke-width', '1');
+  svg.appendChild(yAxis);
+
   const baseline = doc.createElementNS(SVG_NS, 'line');
-  baseline.setAttribute('x1', String(padX));
-  baseline.setAttribute('x2', String(width - padX));
+  baseline.setAttribute('x1', String(padLeft));
+  baseline.setAttribute('x2', String(width - padRight));
   baseline.setAttribute('y1', String(padTop + plotH));
   baseline.setAttribute('y2', String(padTop + plotH));
   baseline.setAttribute('stroke', '#dccfbc');
@@ -105,6 +97,21 @@ function createBarChartCard(doc, { title, subtitle, series, items, formatValue }
     maxVal = 1;
   }
 
+  const addAxisText = (x, y, text, anchor = 'start') => {
+    const t = doc.createElementNS(SVG_NS, 'text');
+    t.setAttribute('x', String(x));
+    t.setAttribute('y', String(y));
+    t.setAttribute('text-anchor', anchor);
+    t.setAttribute('fill', '#6d655a');
+    t.setAttribute('font-size', '9.5');
+    t.textContent = text;
+    svg.appendChild(t);
+  };
+
+  // Y-axis max and zero labels
+  addAxisText(padLeft - 5, padTop + 8, formatValue(maxVal), 'end');
+  addAxisText(padLeft - 5, padTop + plotH, formatValue(0), 'end');
+
   const count = Math.max(1, items.length);
   const groupW = plotW / count;
   const barGap = 2;
@@ -112,7 +119,7 @@ function createBarChartCard(doc, { title, subtitle, series, items, formatValue }
   const barW = Math.max(2, Math.min(18, (innerGroupW - barGap * (series.length - 1)) / series.length));
 
   items.forEach((it, idx) => {
-    const groupCenterX = padX + idx * groupW + groupW / 2;
+    const groupCenterX = padLeft + idx * groupW + groupW / 2;
     const totalBarsW = series.length * barW + (series.length - 1) * barGap;
     const startX = groupCenterX - totalBarsW / 2;
 
@@ -137,6 +144,15 @@ function createBarChartCard(doc, { title, subtitle, series, items, formatValue }
       svg.appendChild(rect);
     });
   });
+
+  // X-axis labels (first, last, and axis title)
+  if (items.length === 1) {
+    addAxisText(padLeft + plotW / 2, height - 6, '#1', 'middle');
+  } else if (items.length > 1) {
+    addAxisText(padLeft + groupW / 2, height - 6, '#1', 'middle');
+    addAxisText(padLeft + plotW / 2, height - 6, 'Sessions', 'middle');
+    addAxisText(padLeft + (items.length - 0.5) * groupW, height - 6, `#${items.length}`, 'middle');
+  }
 
   chartCard.appendChild(svg);
   return chartCard;
@@ -179,28 +195,10 @@ export function renderLogsTab({ doc, container, logSink }) {
   let expandedSessionId = null;
   let confirmingDeleteAll = false;
   let confirmingSessionId = null;
-  let retentionEnabled = readRetentionSetting();
   let sessionRecords = []; // { summary, events }
 
   function renderGlobalActions() {
     actionsWrap.textContent = '';
-
-    const retentionLabel = doc.createElement('label');
-    retentionLabel.className = 'logs-retention-toggle';
-    const retentionCheck = doc.createElement('input');
-    retentionCheck.type = 'checkbox';
-    retentionCheck.checked = retentionEnabled;
-    retentionCheck.addEventListener('change', async () => {
-      retentionEnabled = retentionCheck.checked;
-      writeRetentionSetting(retentionEnabled);
-      if (retentionEnabled && sessionRecords.length > MAX_RETAINED_SESSIONS) {
-        await loadSessions();
-      }
-    });
-    const retentionText = doc.createElement('span');
-    retentionText.textContent = `Keep last ${MAX_RETAINED_SESSIONS}`;
-    retentionLabel.append(retentionCheck, retentionText);
-    actionsWrap.appendChild(retentionLabel);
 
     if (sessionRecords.length === 0) {
       return;
@@ -556,7 +554,7 @@ export function renderLogsTab({ doc, container, logSink }) {
         String(b.summary.startedAt || '').localeCompare(String(a.summary.startedAt || ''))
       );
 
-      if (retentionEnabled && loaded.length > MAX_RETAINED_SESSIONS) {
+      if (loaded.length > MAX_RETAINED_SESSIONS) {
         const toDelete = loaded.slice(MAX_RETAINED_SESSIONS);
         loaded = loaded.slice(0, MAX_RETAINED_SESSIONS);
         for (const oldRec of toDelete) {
