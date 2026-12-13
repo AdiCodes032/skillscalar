@@ -97,6 +97,7 @@ if (isOverlayWindow) {
         mountEl: appEl,
         state,
         envIssues: checkEnv(),
+        logSink,
         onStart: () => void controller.startSession(),
         onManualKeyChange: (val) => {
           state.manualApiKey = val;

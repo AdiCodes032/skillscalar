@@ -1,5 +1,6 @@
 import { createMicOrbElement } from './guideView.js';
 import { renderMemoryTab } from './memoryView.js';
+import { renderLogsTab } from './logsView.js';
 
 function initHomeReveal(doc, container) {
   const elements = Array.from(container.querySelectorAll('.home-reveal'));
@@ -79,6 +80,7 @@ export function renderHomeView({
   mountEl,
   state,
   envIssues = [],
+  logSink,
   onStart,
   onManualKeyChange,
   onTabChange,
@@ -94,10 +96,12 @@ export function renderHomeView({
   tabBar.setAttribute('role', 'tablist');
   tabBar.setAttribute('aria-label', 'Home sections');
 
-  const activeTab = state.homeTab === 'memory' ? 'memory' : 'tutor';
+  const activeTab =
+    state.homeTab === 'memory' ? 'memory' : state.homeTab === 'logs' ? 'logs' : 'tutor';
   for (const [id, label] of [
     ['tutor', 'Tutor'],
     ['memory', 'Memory'],
+    ['logs', 'Logs'],
   ]) {
     const tabBtn = doc.createElement('button');
     tabBtn.type = 'button';
@@ -116,6 +120,12 @@ export function renderHomeView({
 
   if (activeTab === 'memory') {
     renderMemoryTab({ doc, container: shell, state, onSaveMemory });
+    mountEl.appendChild(shell);
+    return;
+  }
+
+  if (activeTab === 'logs') {
+    renderLogsTab({ doc, container: shell, logSink });
     mountEl.appendChild(shell);
     return;
   }
