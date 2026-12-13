@@ -229,6 +229,8 @@ function openOverlayWindow() {
   overlayWindow.once('ready-to-show', () => {
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.showInactive();
+      overlayWindow.setBounds(getCapturedDisplay().bounds);
+      overlayWindow.setAlwaysOnTop(true, 'screen-saver');
     }
   });
 
