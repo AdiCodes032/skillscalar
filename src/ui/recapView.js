@@ -8,7 +8,7 @@ export function renderRecapView({ doc, mountEl, state, onRetry, onHome }) {
   header.className = 'brand-header';
   const h1 = doc.createElement('h1');
   h1.className = 'brand-title';
-  h1.textContent = 'SkillScalar';
+  h1.textContent = 'Spiti';
   header.appendChild(h1);
   shell.appendChild(header);
 

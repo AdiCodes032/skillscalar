@@ -99,6 +99,6 @@ if (fs.existsSync(DIST_DIR)) {
 
 app.listen(PORT, () => {
   console.log(
-    `SkillScalar server listening on http://localhost:${PORT} (model: ${getLiveModel()}, serverKeyConfigured: ${Boolean(getApiKey())})`
+    `Spiti server listening on http://localhost:${PORT} (model: ${getLiveModel()}, serverKeyConfigured: ${Boolean(getApiKey())})`
   );
 });

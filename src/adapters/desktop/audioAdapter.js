@@ -14,7 +14,7 @@ export function createDesktopAudioAdapters() {
         const perms = await api.checkPermissions();
         if (perms?.platform === 'darwin' && (perms.micStatus === 'denied' || perms.micStatus === 'restricted')) {
           const err = new Error(
-            'Microphone access is denied. Open System Settings -> Privacy & Security -> Microphone, enable SkillScalar, and try again.'
+            'Microphone access is denied. Open System Settings -> Privacy & Security -> Microphone, enable Spiti, and try again.'
           );
           err.name = 'PermissionDeniedError';
           throw err;

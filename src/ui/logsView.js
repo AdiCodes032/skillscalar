@@ -214,7 +214,7 @@ export function renderLogsTab({ doc, container, logSink }) {
         null,
         2
       );
-      triggerDownload(doc, 'skillscalar-logs.json', payload, 'application/json');
+      triggerDownload(doc, 'spiti-logs.json', payload, 'application/json');
     });
 
     const exportCsvBtn = doc.createElement('button');
@@ -223,7 +223,7 @@ export function renderLogsTab({ doc, container, logSink }) {
     exportCsvBtn.textContent = 'Export CSV';
     exportCsvBtn.addEventListener('click', () => {
       const csv = buildSessionsCsv(sessionRecords);
-      triggerDownload(doc, 'skillscalar-logs.csv', csv, 'text/csv;charset=utf-8');
+      triggerDownload(doc, 'spiti-logs.csv', csv, 'text/csv;charset=utf-8');
     });
 
     actionsWrap.append(exportJsonBtn, exportCsvBtn);

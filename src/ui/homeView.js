@@ -148,15 +148,15 @@ export function renderHomeView({
 
   const hero = doc.createElement('section');
   hero.className = 'home-hero';
-  hero.setAttribute('aria-label', 'SkillScalar home');
+  hero.setAttribute('aria-label', 'Spiti home');
 
   const brand = doc.createElement('div');
   brand.className = 'home-brand';
-  brand.innerHTML = `<span class="home-wordmark">SkillScalar</span>`;
+  brand.innerHTML = `<span class="home-wordmark">Spiti</span>`;
 
-  const headline = doc.createElement('h1');
+  const headline = doc.createElement('h4');
   headline.className = 'home-headline';
-  headline.textContent = 'Learn your computer, one step at a time.';
+  headline.textContent = 'Speech-guided Personal Instructor for Technological Independence';
 
   const subtitle = doc.createElement('p');
   subtitle.className = 'home-subtitle';

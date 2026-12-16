@@ -57,7 +57,7 @@ function createMainWindow() {
     height: 780,
     minWidth: 520,
     minHeight: 600,
-    title: 'SkillScalar',
+    title: 'Spiti',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -120,7 +120,7 @@ function openGuideWindow(initialState) {
     minWidth: 320,
     minHeight: 380,
     skipTaskbar: false,
-    title: 'SkillScalar Guide',
+    title: 'Spiti Guide',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -640,7 +640,54 @@ function registerIpcHandlers() {
   });
 }
 
-app.whenReady().then(() => {
+async function migrateLegacyUserData() {
+  const userDataDir = app.getPath('userData');
+  const parentDir = path.dirname(userDataDir);
+  const legacyDirs = ['SkillScalar', 'skillscalar']
+    .map((name) => path.join(parentDir, name))
+    .filter((dir) => path.resolve(dir) !== path.resolve(userDataDir));
+
+  for (const legacyDir of legacyDirs) {
+    try {
+      await fs.access(legacyDir);
+    } catch {
+      continue;
+    }
+
+    await fs.mkdir(userDataDir, { recursive: true });
+
+    for (const fileName of ['memory.md', 'memory.prev.md']) {
+      const src = path.join(legacyDir, fileName);
+      const dest = path.join(userDataDir, fileName);
+      try {
+        await fs.access(src);
+        try {
+          await fs.access(dest);
+        } catch {
+          await fs.copyFile(src, dest);
+        }
+      } catch {
+        // Source file doesn't exist in this legacy dir.
+      }
+    }
+
+    const srcLogs = path.join(legacyDir, 'logs');
+    const destLogs = path.join(userDataDir, 'logs');
+    try {
+      await fs.access(srcLogs);
+      try {
+        await fs.access(destLogs);
+      } catch {
+        await fs.cp(srcLogs, destLogs, { recursive: true });
+      }
+    } catch {
+      // Legacy logs dir doesn't exist.
+    }
+  }
+}
+
+app.whenReady().then(async () => {
+  await migrateLegacyUserData();
   setupMediaAndDisplayHandlers();
   registerIpcHandlers();
   createMainWindow();

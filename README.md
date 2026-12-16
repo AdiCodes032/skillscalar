@@ -1,9 +1,9 @@
 
-# SkillScalar
+# Spiti
 
 **A patient, voice-first guide that teaches older adults to use their computer, one step at a time.**
 
-SkillScalar doesn't do the task for you. It teaches you how to do it yourself.
+Spiti doesn't do the task for you. It teaches you how to do it yourself.
 
 [Live demo](https://skillscalar.vercel.app) · [Demo video](YOUR_VIDEO_URL)
 
@@ -15,13 +15,13 @@ A 2025 HelpAge India study found that 66% of the elders surveyed find digital to
 
 This one is personal for me. My Grandma has Dementia. Dementia can make familiar things unfamiliar. Someone who once sent photos on WhatsApp without a second thought may slowly lose the steps, forget what an icon means, or freeze at a screen they've seen a thousand times. When the family isn't around, even sending a photograph to a daughter can turn into a frustrating, lonely moment.
 
-Most voice assistants would just do it for you. That helps today, but it makes you a little more dependent tomorrow. SkillScalar takes the opposite approach. It TEACHES you. It sits beside you, looks at what you're looking at, and walks you through it. Patiently, in your own language, as many times as you need.
+Most voice assistants would just do it for you. That helps today, but it makes you a little more dependent tomorrow. Spiti takes the opposite approach. It TEACHES you. It sits beside you, looks at what you're looking at, and walks you through it. Patiently, in your own language, as many times as you need.
 
 ## What it does
 
 You say what you want: *"I want to send a photo to my daughter on WhatsApp."*
 
-SkillScalar looks at the window you've shared and speaks back, one small step at a time:
+Spiti looks at the window you've shared and speaks back, one small step at a time:
 
 > "Open WhatsApp." *(you do it)* "Good. Now find your daughter's name. It's the second one in the list. Tap on it."
 
@@ -94,7 +94,7 @@ The teaching personality, the one-step-at-a-time rule and the safety behaviour a
 ## Privacy
 
 - Screen images and audio are streamed to Google's Gemini Live API only while a session is active.
-- SkillScalar itself stores nothing: no accounts, no database, no recordings.
+- Spiti itself stores nothing: no accounts, no database, no recordings.
 - You choose what's shared. Stopping the session or closing the window ends it.
 - The hosted demo runs on a Gemini API key I provide. If you're sharing sensitive content, run it yourself with your own key, and check Google's current terms for how API data is handled.
 

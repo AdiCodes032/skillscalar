@@ -15,9 +15,9 @@ export function checkWebEnvironment() {
   const hasChromiumWindow = typeof window.chrome !== 'undefined' || /Chrome|Chromium|Edg/i.test(ua);
 
   if (isMobile) {
-    issues.push('SkillScalar is designed for desktop Chrome only (not mobile phones or tablets).');
+    issues.push('Spiti is designed for desktop Chrome only (not mobile phones or tablets).');
   } else if (!hasChromiumBrand && !hasChromiumWindow) {
-    issues.push('Please open SkillScalar in Google Chrome on a desktop computer.');
+    issues.push('Please open Spiti in Google Chrome on a desktop computer.');
   }
 
   if (!navigator.mediaDevices?.getUserMedia || !navigator.mediaDevices?.getDisplayMedia) {

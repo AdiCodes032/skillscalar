@@ -14,7 +14,7 @@ export function renderActiveHostView({
   header.className = 'brand-header';
   const h1 = doc.createElement('h1');
   h1.className = 'brand-title';
-  h1.textContent = 'SkillScalar';
+  h1.textContent = 'Spiti';
   header.appendChild(h1);
   shell.appendChild(header);
 
@@ -26,7 +26,7 @@ export function renderActiveHostView({
     p.style.margin = '0';
     p.style.fontSize = '20px';
     p.style.fontWeight = '700';
-    p.textContent = 'Your floating SkillScalar guide window is open.';
+    p.textContent = 'Your floating Spiti guide window is open.';
 
     const hint = doc.createElement('p');
     hint.style.margin = '0';

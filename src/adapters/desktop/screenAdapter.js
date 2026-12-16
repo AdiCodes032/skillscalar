@@ -14,7 +14,7 @@ export function createDesktopScreenSource() {
           (perms.screenStatus === 'denied' || perms.screenStatus === 'restricted')
         ) {
           const err = new Error(
-            'Screen recording permission is denied. Open System Settings -> Privacy & Security -> Screen & System Audio Recording, enable SkillScalar, and restart the app.'
+            'Screen recording permission is denied. Open System Settings -> Privacy & Security -> Screen & System Audio Recording, enable Spiti, and restart the app.'
           );
           err.name = 'PermissionDeniedError';
           throw err;

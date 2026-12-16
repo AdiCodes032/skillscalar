@@ -1,5 +1,5 @@
 {
-  "name": "skillscalar",
+  "name": "spiti",
   "version": "0.1.0",
   "private": true,
   "description": "Voice-first computer tutor prototype for elderly and cognitively-impaired users",
@@ -14,8 +14,8 @@
     "build:desktop": "npm run build && electron-builder --win"
   },
   "build": {
-    "appId": "com.skillscalar.desktop",
-    "productName": "SkillScalar",
+    "appId": "com.spiti.desktop",
+    "productName": "Spiti",
     "directories": {
       "output": "release"
     },

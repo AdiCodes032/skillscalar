@@ -25,7 +25,7 @@ export class PipManager {
       height,
     });
 
-    pipWin.document.title = 'SkillScalar Guide';
+    pipWin.document.title = 'Spiti Guide';
     this._copyStyles(pipWin.document);
 
     pipWin.addEventListener('pagehide', () => {

@@ -18,12 +18,12 @@ export function mapDesktopMediaError(err, kind) {
     }
     if (kind === 'mic') {
       if (platform === 'darwin') {
-        return 'Microphone permission was denied. Open System Settings -> Privacy & Security -> Microphone, enable SkillScalar, and try again.';
+        return 'Microphone permission was denied. Open System Settings -> Privacy & Security -> Microphone, enable Spiti, and try again.';
       }
       return 'Microphone permission was denied. Please allow microphone access in Windows Settings -> Privacy & security -> Microphone, then try again.';
     }
     if (platform === 'darwin') {
-      return 'Screen recording permission was denied. Open System Settings -> Privacy & Security -> Screen & System Audio Recording, enable SkillScalar, and restart the app.';
+      return 'Screen recording permission was denied. Open System Settings -> Privacy & Security -> Screen & System Audio Recording, enable Spiti, and restart the app.';
     }
     return 'Screen sharing was cancelled or denied. Please click Start to share your primary display.';
   }
