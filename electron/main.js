@@ -95,7 +95,9 @@ function openGuideWindow(initialState) {
   }
 
   if (guideWindow && !guideWindow.isDestroyed()) {
+    guideWindow.setAlwaysOnTop(true, 'screen-saver');
     guideWindow.show();
+    guideWindow.moveTop();
     if (latestGuideState) {
       guideWindow.webContents.send('skillscalar:guide-state', latestGuideState);
     }
@@ -130,7 +132,15 @@ function openGuideWindow(initialState) {
     },
   });
 
-  guideWindow.setAlwaysOnTop(true, 'floating');
+  guideWindow.setAlwaysOnTop(true, 'screen-saver');
+  guideWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  guideWindow.once('ready-to-show', () => {
+    if (guideWindow && !guideWindow.isDestroyed()) {
+      guideWindow.setAlwaysOnTop(true, 'screen-saver');
+      guideWindow.moveTop();
+    }
+  });
 
   const entry = getRendererEntry();
   if (entry.type === 'url') {

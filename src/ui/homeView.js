@@ -161,7 +161,7 @@ export function renderHomeView({
   const subtitle = doc.createElement('p');
   subtitle.className = 'home-subtitle';
   subtitle.textContent =
-    'Speak in your own language. Your patient tutor watches your screen and guides you — you stay in control.';
+    'Speak in your own language. Your patient tutor watches your screen and guides you - you stay in control.';
 
   const langList = doc.createElement('ul');
   langList.className = 'lang-chips home-reveal';
