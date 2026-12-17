@@ -927,6 +927,18 @@ a:focus-visible,
   background: transparent;
 }
 
+.guide-shell:not(.in-main) {
+  -webkit-app-region: drag;
+}
+
+.guide-shell:not(.in-main) button,
+.guide-shell:not(.in-main) a,
+.guide-shell:not(.in-main) input,
+.guide-shell:not(.in-main) select,
+.guide-shell:not(.in-main) textarea {
+  -webkit-app-region: no-drag;
+}
+
 .guide-topbar {
   display: flex;
   align-items: center;
